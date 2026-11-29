@@ -2416,22 +2416,84 @@ const WasteBankVerify = ({
   const [isUploading, setIsUploading] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [location, setLocation] = useState('');
+  const [institutionList, setInstitutionList] = useState<any[]>([]);
   const [partnerList, setPartnerList] = useState<any[]>([]);
-  const [selectedPartnerId, setSelectedPartnerId] = useState('manual');
+  const [selectedInstitutionId, setSelectedInstitutionId] = useState<string>('manual');
+  const [selectedPartnerId, setSelectedPartnerId] = useState<string>('');
   const [showQr, setShowQr] = useState(false);
 
   useEffect(() => {
-    const loadPartners = async () => {
+    const loadData = async () => {
       try {
-        const q = query(collection(db, 'partners'), where('status', '==', 'approved'));
-        const snap = await getDocs(q);
-        setPartnerList(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+        // Load active institutions
+        const instSnap = await getDocs(query(collection(db, 'institutions'), where('status', '==', 'active')));
+        const insts = instSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setInstitutionList(insts);
+
+        // Load approved partners
+        const partnerSnap = await getDocs(query(collection(db, 'partners'), where('status', '==', 'approved')));
+        const parts = partnerSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setPartnerList(parts);
+
+        // Auto-select user's institution if available
+        if (userData?.institutionId) {
+          const userInst = insts.find((i: any) => i.id === userData.institutionId);
+          if (userInst) {
+            setSelectedInstitutionId(userInst.id);
+            const userInstPartners = parts.filter((p: any) => p.institutionId === userInst.id);
+            if (userInstPartners.length > 0) {
+              setSelectedPartnerId(userInstPartners[0].id);
+            }
+            return;
+          }
+        }
+
+        // Default: pick first institution with partners or mandiri
+        if (insts.length > 0) {
+          const firstWithPartners = insts.find((i: any) => parts.some((p: any) => p.institutionId === i.id)) || insts[0];
+          setSelectedInstitutionId(firstWithPartners.id);
+          const firstInstPartners = parts.filter((p: any) => p.institutionId === firstWithPartners.id);
+          if (firstInstPartners.length > 0) {
+            setSelectedPartnerId(firstInstPartners[0].id);
+          }
+        } else {
+          setSelectedInstitutionId('mandiri');
+          const mandiriPartners = parts.filter((p: any) => !p.institutionId || p.institutionId === 'none' || p.institutionId === '');
+          if (mandiriPartners.length > 0) {
+            setSelectedPartnerId(mandiriPartners[0].id);
+          }
+        }
       } catch (err) {
-        console.error(err);
+        console.error('Error loading institutions and partners:', err);
       }
     };
-    loadPartners();
-  }, []);
+    loadData();
+  }, [userData?.institutionId]);
+
+  const handleInstitutionChange = (instId: string) => {
+    setSelectedInstitutionId(instId);
+    if (instId === 'manual') {
+      setSelectedPartnerId('manual');
+      return;
+    }
+    const filtered = instId === 'mandiri'
+      ? partnerList.filter((p: any) => !p.institutionId || p.institutionId === 'none' || p.institutionId === '')
+      : partnerList.filter((p: any) => p.institutionId === instId);
+
+    if (filtered.length > 0) {
+      setSelectedPartnerId(filtered[0].id);
+    } else {
+      setSelectedPartnerId('');
+    }
+  };
+
+  const availablePartners = useMemo(() => {
+    if (selectedInstitutionId === 'manual') return [];
+    if (selectedInstitutionId === 'mandiri') {
+      return partnerList.filter((p: any) => !p.institutionId || p.institutionId === 'none' || p.institutionId === '');
+    }
+    return partnerList.filter((p: any) => p.institutionId === selectedInstitutionId);
+  }, [selectedInstitutionId, partnerList]);
 
   const selectedPartner = partnerList.find(p => p.id === selectedPartnerId);
 
@@ -2455,7 +2517,7 @@ const WasteBankVerify = ({
 
   const handleSubmit = async () => {
     // Jika pilih partner terdaftar → langsung tampilkan QR untuk discan petugas bank sampah
-    if (selectedPartnerId !== 'manual') {
+    if (selectedInstitutionId !== 'manual' && selectedPartner) {
       setShowQr(true);
       return;
     }
@@ -2547,43 +2609,92 @@ const WasteBankVerify = ({
 
         <div className="flex flex-col gap-5 max-w-md mx-auto w-full">
 
-          {/* Pilih Bank Sampah Terdaftar */}
-          <div className="bg-white p-6 rounded-4xl border border-stone-100 shadow-sm">
-            <h4 className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-              <Recycle size={12} className="text-emerald-600" /> Pilih Bank Sampah Terdaftar
-            </h4>
-            <select
-              value={selectedPartnerId}
-              onChange={e => setSelectedPartnerId(e.target.value)}
-              className="w-full px-4 py-3.5 bg-stone-50 border border-stone-200 rounded-2xl font-bold text-stone-800 outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
-            >
-              <option value="manual">✏️ Input manual (review admin)</option>
-              {partnerList.map(p => (
-                <option key={p.id} value={p.id}>🏢 {p.name}</option>
-              ))}
-            </select>
+          {/* Pilih Institusi dan Unit Bank Sampah Bertingkat */}
+          <div className="bg-white p-6 rounded-4xl border border-stone-100 shadow-sm space-y-4">
+            {/* 1. Pilih Institusi Naungan */}
+            <div>
+              <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2 flex items-center gap-1.5">
+                <Building2 size={13} className="text-blue-600" />
+                <span>1. Pilih Institusi Naungan</span>
+              </label>
+              <select
+                value={selectedInstitutionId}
+                onChange={(e) => handleInstitutionChange(e.target.value)}
+                className="w-full px-4 py-3.5 bg-stone-50 border border-stone-200 rounded-2xl font-bold text-stone-800 outline-none focus:ring-2 focus:ring-blue-500 text-sm cursor-pointer"
+              >
+                {institutionList.map((inst: any) => (
+                  <option key={inst.id} value={inst.id}>
+                    🏫 {inst.name} {userData?.institutionId === inst.id ? '(Institusi Anda)' : ''}
+                  </option>
+                ))}
+                <option value="mandiri">🌐 Mitra Umum / Mandiri (Tanpa Institusi)</option>
+                <option value="manual">✏️ Input Manual TPA/TPU (Review Admin)</option>
+              </select>
+            </div>
 
-            {/* Info partner yang dipilih */}
-            {selectedPartnerId !== 'manual' && selectedPartner && (
-              <div className="mt-4 p-4 bg-emerald-50 rounded-2xl border border-emerald-100 space-y-1">
-                <div className="flex items-center gap-2 text-stone-600 text-xs">
-                  <MapPin size={12} className="text-emerald-600 shrink-0" />
-                  {selectedPartner.address || '-'}
-                </div>
-                <div className="flex items-center gap-2 text-stone-600 text-xs">
-                  <span className="text-emerald-600">📞</span>
-                  {selectedPartner.phone || '-'}
-                </div>
-                <div className="mt-2 p-2 bg-emerald-100 rounded-xl">
-                  <p className="text-[10px] font-black text-emerald-700 uppercase tracking-widest">✅ Bank Sampah Terverifikasi</p>
-                  <p className="text-[10px] text-emerald-600 mt-0.5">Klik "Ajukan" untuk tampilkan QR Code Anda</p>
-                </div>
+            {/* 2. Pilih Unit Bank Sampah (hanya tampil jika bukan manual) */}
+            {selectedInstitutionId !== 'manual' && (
+              <div>
+                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2 flex items-center gap-1.5">
+                  <Recycle size={13} className="text-emerald-600" />
+                  <span>2. Pilih Unit Bank Sampah</span>
+                </label>
+                {availablePartners.length === 0 ? (
+                  <div className="p-4 bg-amber-50 rounded-2xl border border-amber-200 text-center">
+                    <p className="text-xs font-bold text-amber-800">Belum ada unit bank sampah aktif di opsi ini.</p>
+                    <p className="text-[10px] text-amber-600 mt-0.5">Silakan pilih institusi lain atau gunakan Input Manual.</p>
+                  </div>
+                ) : (
+                  <select
+                    value={selectedPartnerId}
+                    onChange={(e) => setSelectedPartnerId(e.target.value)}
+                    className="w-full px-4 py-3.5 bg-stone-50 border border-stone-200 rounded-2xl font-bold text-stone-800 outline-none focus:ring-2 focus:ring-emerald-500 text-sm cursor-pointer"
+                  >
+                    {availablePartners.map((p: any) => (
+                      <option key={p.id} value={p.id}>
+                        🏢 {p.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {/* Info partner yang dipilih */}
+                {selectedPartner && (
+                  <div className="mt-4 p-4 bg-emerald-50 rounded-2xl border border-emerald-100 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-emerald-900">{selectedPartner.name}</span>
+                      <span className="px-2.5 py-0.5 bg-emerald-100 text-emerald-800 rounded-full text-[9px] font-black uppercase">
+                        Terverifikasi
+                      </span>
+                    </div>
+                    {selectedPartner.address && (
+                      <div className="flex items-center gap-2 text-stone-600 text-xs">
+                        <MapPin size={12} className="text-emerald-600 shrink-0" />
+                        <span>{selectedPartner.address}</span>
+                      </div>
+                    )}
+                    {selectedPartner.phone && (
+                      <div className="flex items-center gap-2 text-stone-600 text-xs">
+                        <span className="text-emerald-600">📞</span>
+                        <span>{selectedPartner.phone}</span>
+                      </div>
+                    )}
+                    <div className="mt-2 p-2 bg-emerald-100/70 rounded-xl">
+                      <p className="text-[10px] font-black text-emerald-800 uppercase tracking-widest">
+                        ✅ Bank Sampah Terverifikasi
+                      </p>
+                      <p className="text-[10px] text-emerald-700 mt-0.5">
+                        Klik "Ajukan Verifikasi" untuk menampilkan QR Code Anda ke petugas.
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
 
           {/* Form manual — hanya tampil jika pilih manual */}
-          {selectedPartnerId === 'manual' && (
+          {selectedInstitutionId === 'manual' && (
             <>
               <div className="w-full max-w-xs aspect-square rounded-[48px] border-4 border-dashed border-stone-200 flex flex-col items-center justify-center relative overflow-hidden bg-white group hover:border-emerald-300 transition-all shadow-inner mx-auto">
                 {preview ? (
@@ -2649,13 +2760,17 @@ const WasteBankVerify = ({
       <div className="p-6 bg-white border-t border-stone-100 flex flex-col gap-3">
         <button
           type="button"
-          disabled={isUploading || (selectedPartnerId === 'manual' && (!preview || !location.trim()))}
+          disabled={
+            isUploading ||
+            (selectedInstitutionId === 'manual' && (!preview || !location.trim())) ||
+            (selectedInstitutionId !== 'manual' && !selectedPartnerId)
+          }
           onClick={handleSubmit}
-          className="w-full py-5 rounded-[28px] bg-emerald-600 text-white font-bold text-lg hover:bg-emerald-700 transition-all shadow-xl shadow-emerald-200 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center gap-3"
+          className="w-full py-5 rounded-[28px] bg-emerald-600 text-white font-bold text-lg hover:bg-emerald-700 transition-all shadow-xl shadow-emerald-200 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center gap-3 cursor-pointer"
         >
           {isUploading ? (
             <><Loader2 className="animate-spin" size={24} /><span>Mengirim...</span></>
-          ) : selectedPartnerId !== 'manual' ? (
+          ) : selectedInstitutionId !== 'manual' ? (
             <><CheckCircle size={24} /><span>Ajukan Verifikasi</span></>
           ) : (
             <><CheckCircle size={24} /><span>Ajukan ke Admin</span></>
