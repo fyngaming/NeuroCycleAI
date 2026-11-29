@@ -73,3 +73,34 @@
     break-inside: avoid;
   }
 }
+
+/* Html5Qrcode styling: cegah kamera terbelah dan sembunyikan canvas internal */
+#reader {
+  width: 100% !important;
+  border: none !important;
+  position: relative !important;
+  background-color: transparent !important;
+}
+
+#reader video {
+  width: 100% !important;
+  height: auto !important;
+  max-height: 380px !important;
+  object-fit: contain !important;
+  border-radius: 1rem !important;
+  margin: 0 auto !important;
+  display: block !important;
+}
+
+#reader canvas {
+  display: none !important;
+}
+
+#reader img {
+  display: none !important;
+}
+
+#reader #qr-shaded-region {
+  border-radius: 1rem !important;
+}
+

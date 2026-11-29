@@ -167,26 +167,45 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
     if (trimmedToken === 'no-token') {
       setScannedUser(null);
       setLoadingUser(false);
-      setTokenError('QR pada perangkat nasabah belum memiliki token. Minta nasabah refresh atau buka ulang QR.');
-      return;
-    }
-    if (!isQrTokenFresh(trimmedToken, Date.now(), QR_SCANNER_GRACE_MS)) {
-      setScannedUser(null);
-      setLoadingUser(false);
-      setTokenError('QR Token kedaluwarsa (>2 menit). Minta nasabah menampilkan QR terbaru.');
+      setTokenError('QR pada perangkat nasabah belum memiliki token. Minta nasabah memuat ulang QR.');
       return;
     }
     setTokenError('');
     setLoadingUser(true);
-    const timer = setTimeout(() => {
-      getDocs(query(collection(db, 'users'), where('qrToken', '==', trimmedToken)))
-        .then(snap => {
-          if (!snap.empty) setScannedUser({ uid: snap.docs[0].id, ...snap.docs[0].data() });
-          else setScannedUser(null);
-        })
-        .catch(() => setScannedUser(null))
-        .finally(() => setLoadingUser(false));
-    }, 350);
+    const timer = setTimeout(async () => {
+      try {
+        // 1. Cari exact match pada qrToken
+        let snap = await getDocs(query(collection(db, 'users'), where('qrToken', '==', trimmedToken)));
+
+        // 2. Jika tidak ditemukan & ada tanda titik (sisa format token sebelumnya), cari prefix-nya
+        if (snap.empty && trimmedToken.includes('.')) {
+          const prefix = trimmedToken.split('.')[0];
+          snap = await getDocs(query(collection(db, 'users'), where('qrToken', '==', prefix)));
+        }
+
+        // 3. Jika masih belum ditemukan, coba cari berdasarkan UID user langsung
+        if (snap.empty) {
+          const directUserDoc = await getDoc(doc(db, 'users', trimmedToken));
+          if (directUserDoc.exists()) {
+            setScannedUser({ uid: directUserDoc.id, ...directUserDoc.data() });
+            setLoadingUser(false);
+            return;
+          }
+        }
+
+        if (!snap.empty) {
+          setScannedUser({ uid: snap.docs[0].id, ...snap.docs[0].data() });
+        } else {
+          setScannedUser(null);
+          setTokenError('Data nasabah dengan QR token ini tidak ditemukan.');
+        }
+      } catch (err) {
+        console.warn('Gagal mencari user:', err);
+        setScannedUser(null);
+      } finally {
+        setLoadingUser(false);
+      }
+    }, 300);
     return () => clearTimeout(timer);
   }, [userToken]);
 
@@ -254,16 +273,16 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
           setSelectedCameraId(targetCamId);
         }
 
-        const videoConstraints: MediaTrackConstraints = targetCamId
-          ? { deviceId: { exact: targetCamId }, width: { ideal: 1280 }, height: { ideal: 720 } }
-          : { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } };
-
         await instance.start(
           targetCamId || { facingMode: 'environment' },
           {
             fps: 15,
-            disableFlip: false,
-            videoConstraints,
+            disableFlip: true,
+            qrbox: (viewfinderWidth, viewfinderHeight) => {
+              const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
+              const edge = Math.floor(minEdge * 0.7);
+              return { width: edge, height: edge };
+            },
           },
           (decodedText) => {
             if (cancelled) return;
@@ -336,12 +355,6 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
     const cleanToken = userToken.trim().replace(/^user:/i, '');
     if (cleanToken === 'no-token') {
       const msg = 'QR belum memiliki token valid. Minta nasabah memuat ulang QR.';
-      setTokenError(msg);
-      feedback.toast.error(msg);
-      return;
-    }
-    if (!isQrTokenFresh(cleanToken, Date.now(), QR_SCANNER_GRACE_MS)) {
-      const msg = 'QR Token kedaluwarsa (>2 menit). Minta nasabah menampilkan QR terbaru.';
       setTokenError(msg);
       feedback.toast.error(msg);
       return;
@@ -593,22 +606,12 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
               </div>
             )}
 
-            <div className="relative w-full rounded-2xl overflow-hidden bg-stone-950 min-h-[280px] flex flex-col items-center justify-center shadow-inner">
-              <div id="reader" className="w-full text-stone-100 [&_video]:w-full [&_video]:rounded-2xl [&_video]:object-cover" />
+            <div className="relative w-full rounded-2xl overflow-hidden bg-stone-950 min-h-[300px] flex items-center justify-center shadow-inner">
+              <div id="reader" className="w-full text-stone-100" />
               {scannerStarting && (
                 <div className="absolute inset-0 bg-stone-950/80 flex flex-col items-center justify-center gap-2 text-stone-200">
                   <Loader2 size={28} className="animate-spin text-emerald-400" />
                   <span className="text-xs font-semibold">Menyalakan kamera...</span>
-                </div>
-              )}
-              {!scannerStarting && !scannerError && (
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                  <div className="w-56 h-56 sm:w-64 sm:h-64 relative">
-                    <span className="absolute top-0 left-0 w-7 h-7 border-t-4 border-l-4 border-emerald-400 rounded-tl-xl" />
-                    <span className="absolute top-0 right-0 w-7 h-7 border-t-4 border-r-4 border-emerald-400 rounded-tr-xl" />
-                    <span className="absolute bottom-0 left-0 w-7 h-7 border-b-4 border-l-4 border-emerald-400 rounded-bl-xl" />
-                    <span className="absolute bottom-0 right-0 w-7 h-7 border-b-4 border-r-4 border-emerald-400 rounded-br-xl" />
-                  </div>
                 </div>
               )}
             </div>

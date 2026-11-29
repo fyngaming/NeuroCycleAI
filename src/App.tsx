@@ -96,7 +96,6 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { logError } from './lib/errorLogger';
 import { EDUCATIONAL_ARTICLES } from './constants';
 import { feedback } from './components/ui/FeedbackProvider';
-import { QrCountdownBar } from './components/ui/QrCountdownBar';
 import { formatQrPayload, useLiveQrToken } from './lib/qrToken';
 import { syncMissionStatuses } from './services/missionService';
 import type { Mission, MissionProgress, QuizQuestion } from './types';
@@ -2205,7 +2204,7 @@ const UserQRWithPartner = ({
         )}
 
         {/* QR Code */}
-        <div className="flex flex-col items-center mb-5 space-y-3">
+        <div className="flex flex-col items-center mb-5">
           <div className="bg-white p-3 rounded-3xl border-2 border-stone-100 shadow-sm">
             {qrSrc ? (
               <img src={qrSrc} alt="QR" className="w-52 h-52" />
@@ -2213,7 +2212,6 @@ const UserQRWithPartner = ({
               <div className="w-52 h-52 skeleton-shimmer rounded-2xl" />
             )}
           </div>
-          <QrCountdownBar token={liveToken} />
         </div>
 
         {/* Instruction */}
@@ -2639,7 +2637,7 @@ const WasteBankVerify = ({
           </div>
 
           {/* QR Code */}
-          <div className="flex flex-col items-center mb-5 space-y-3">
+          <div className="flex flex-col items-center mb-5">
             <div className="bg-white p-3 rounded-3xl border-2 border-stone-100 shadow-sm">
               {qrSrc ? (
                 <img src={qrSrc} alt="QR" className="w-52 h-52" />
@@ -2647,7 +2645,6 @@ const WasteBankVerify = ({
                 <div className="w-52 h-52 skeleton-shimmer rounded-2xl" />
               )}
             </div>
-            <QrCountdownBar token={liveToken} />
           </div>
 
           {/* Instruksi */}

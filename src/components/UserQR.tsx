@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { formatQrPayload, useLiveQrToken } from '../lib/qrToken';
-import { QrCountdownBar } from './ui/QrCountdownBar';
 import { feedback } from './ui/FeedbackProvider';
 import { X, Copy, RefreshCw, QrCode } from 'lucide-react';
 
@@ -60,7 +59,6 @@ const UserQR = ({ uid, qrToken, onClose }: { uid?: string; qrToken?: string; onC
               <div className="w-48 h-48 skeleton-shimmer rounded-xl" />
             )}
           </div>
-          <QrCountdownBar token={token} />
           <div className="bg-stone-50 p-3 rounded-xl font-mono text-xs text-stone-700 break-all border border-stone-100">
             {token || 'Belum tersedia'}
           </div>
