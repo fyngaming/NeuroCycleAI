@@ -407,7 +407,7 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
     const finalTotalWeight = finalItems.reduce((s, i) => s + i.weight, 0);
     const finalTotalPoints = finalItems.reduce((s, i) => s + i.points, 0);
     const isUnapproved = partnerStatus !== 'approved';
-    const txStatus = isUnapproved ? 'flagged_for_review' : 'pending';
+    const txStatus = isUnapproved ? 'flagged_for_review' : 'approved';
     const activePartnerId = resolvedPartnerId || partnerId || partnerUid || '';
 
     try {
@@ -490,7 +490,7 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
         });
       }
 
-      // Kirimkan notifikasi ke user yang setor
+      // Kirimkan notifikasi & kredit poin ke user yang setor
       if (resolvedUser?.uid) {
         try {
           const userDocRef = doc(db, 'users', resolvedUser.uid);
@@ -498,28 +498,79 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
           if (userSnap.exists()) {
             const currentUData = userSnap.data();
             const existingNotifs = currentUData.notifications || [];
-            const notifTitle = isUnapproved
-              ? 'Setoran Menunggu Review Admin ⏳'
-              : 'Setoran Tercatat di Bank Sampah ⏳';
-            const notifMsg = isUnapproved
-              ? `Setoran sampah Anda sebesar ${finalTotalWeight} kg di ${partnerName || 'Bank Sampah'} sedang ditinjau oleh Admin.`
-              : `Setoran sampah Anda sebesar ${finalTotalWeight} kg (+${finalTotalPoints.toLocaleString()} NP) telah dicatat oleh ${partnerName || 'Bank Sampah'}. Menunggu konfirmasi akhir.`;
-            
-            const newTxNotif = {
-              id: 'notif_' + Math.random().toString(36).substr(2, 9),
-              title: notifTitle,
-              message: notifMsg,
-              date: new Date().toLocaleString('id-ID'),
-              type: 'warning' as const,
-              isRead: false,
-              depositId: txId
-            };
-            await updateDoc(userDocRef, {
-              notifications: [newTxNotif, ...existingNotifs]
-            });
+            const resolvedPartnerName = partnerData?.name || partnerName || 'Bank Sampah';
+
+            if (isUnapproved) {
+              // Jika partner belum approved, tunggu review admin
+              const notifTitle = 'Setoran Menunggu Review Admin ⏳';
+              const notifMsg = `Setoran sampah Anda sebesar ${finalTotalWeight} kg di ${resolvedPartnerName} sedang ditinjau oleh Admin.`;
+              const newTxNotif = {
+                id: 'notif_' + Math.random().toString(36).substr(2, 9),
+                title: notifTitle,
+                message: notifMsg,
+                date: new Date().toLocaleString('id-ID'),
+                type: 'warning' as const,
+                isRead: false,
+                depositId: txId,
+              };
+              await updateDoc(userDocRef, {
+                notifications: [newTxNotif, ...existingNotifs]
+              });
+            } else {
+              // Partner terverifikasi -> langsung setujui dan kreditkan poin ke nasabah!
+              const updatedPoints = (currentUData.points || 0) + finalTotalPoints;
+              const newDeposit = {
+                id: txId,
+                date: new Date().toLocaleString('id-ID'),
+                items: finalItems,
+                totalPoints: finalTotalPoints,
+                totalWeight: finalTotalWeight,
+                status: 'Approved',
+                image: photoUrl || '',
+                location: resolvedPartnerName,
+                partnerName: resolvedPartnerName,
+                userEmail: currentUData.email || resolvedUser?.data?.email || '',
+                userUid: resolvedUser.uid,
+                timestamp: Date.now()
+              };
+
+              const sanitizedPrevHistory = (currentUData.depositHistory || [])
+                .filter((item: any) => item.id !== txId)
+                .map((item: any) => ({
+                  ...item,
+                  image: (item.image && typeof item.image === 'string' && item.image.startsWith('data:')) ? '' : (item.image || ''),
+                  photoUrl: (item.photoUrl && typeof item.photoUrl === 'string' && item.photoUrl.startsWith('data:')) ? '' : (item.photoUrl || ''),
+                }));
+              const updatedHistory = [newDeposit, ...sanitizedPrevHistory].slice(0, 30);
+
+              const notifTitle = 'Selamat, Setoran Diterima! 🎉';
+              const notifMsg = `Pengajuan setoran Anda telah diterima oleh ${resolvedPartnerName}: ${finalItems.map((i) => `${i.name || i.category} ${i.weight}kg`).join(', ')}. Total berat ${finalTotalWeight} kg. Anda mendapatkan +${finalTotalPoints.toLocaleString()} NeuroPoints.`;
+
+              const newTxNotif = {
+                id: 'notif_' + Math.random().toString(36).substr(2, 9),
+                title: notifTitle,
+                message: notifMsg,
+                date: new Date().toLocaleString('id-ID'),
+                type: 'success' as const,
+                isRead: false,
+                depositId: txId,
+                totalPoints: finalTotalPoints,
+                totalWeight: finalTotalWeight,
+                partnerName: resolvedPartnerName,
+                items: finalItems,
+                timestamp: Date.now()
+              };
+
+              await updateDoc(userDocRef, {
+                points: updatedPoints,
+                depositHistory: updatedHistory,
+                notifications: [newTxNotif, ...existingNotifs],
+                latestApprovedDeposit: newDeposit
+              });
+            }
           }
         } catch (notifErr) {
-          console.warn('Gagal menambahkan notifikasi ke user:', notifErr);
+          console.warn('Gagal menambahkan notifikasi / kredit poin ke user:', notifErr);
         }
       }
 

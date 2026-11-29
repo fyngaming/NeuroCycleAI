@@ -69,6 +69,7 @@ const buildDepositSummary = (tx: any) => {
 
 const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId?: string; onClose: () => void }) => {
   const [partner, setPartner] = useState<any>(null);
+  const [institutionName, setInstitutionName] = useState<string>('');
   const [txs, setTxs] = useState<any[]>([]);
   const [offlineTxsList, setOfflineTxsList] = useState<any[]>([]);
   const [syncing, setSyncing] = useState(false);
@@ -95,6 +96,20 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
     });
     return () => unsub();
   }, [uid, partnerId]);
+
+  useEffect(() => {
+    if (!partner?.institutionId) {
+      setInstitutionName('');
+      return;
+    }
+    getDoc(doc(db, 'institutions', partner.institutionId))
+      .then((snap) => {
+        if (snap.exists()) {
+          setInstitutionName(snap.data()?.name || '');
+        }
+      })
+      .catch(() => {});
+  }, [partner?.institutionId]);
 
   const resolvedPartnerId = partner?.id || partnerId || '';
 
@@ -340,7 +355,8 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
         await updateDoc(doc(db, 'users', userUid), {
           points: updatedPoints,
           depositHistory: updatedHistory,
-          notifications: notifs
+          notifications: notifs,
+          latestApprovedDeposit: newDeposit
         });
       }
 
@@ -593,13 +609,13 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
                              '⏳ Menunggu'}
                   </span>
                   {partner.institutionId && (
-                    <span className="text-[10px] text-stone-400 font-medium bg-white px-3 py-1.5 rounded-full border border-stone-200">
-                      🏢 Institusi
+                    <span className="text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-200">
+                      🏫 Unit Naungan: {institutionName || 'Institusi'}
                     </span>
                   )}
                   {!partner.institutionId && partner.status === 'approved' && (
-                    <span className="text-[10px] text-red-500 font-black uppercase tracking-widest bg-red-50 px-3 py-1.5 rounded-full border border-red-100">
-                      ⚠️ Belum Terasosiasi Institusi
+                    <span className="text-[10px] text-stone-500 font-medium bg-stone-100 px-3 py-1.5 rounded-full border border-stone-200">
+                      Bank Sampah Independen
                     </span>
                   )}
                   <span className="text-[10px] text-stone-400 font-medium">{partner.email}</span>

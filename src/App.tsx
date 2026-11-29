@@ -97,6 +97,7 @@ import { logError } from './lib/errorLogger';
 import { EDUCATIONAL_ARTICLES } from './constants';
 import { feedback } from './components/ui/FeedbackProvider';
 import { formatQrPayload, useLiveQrToken } from './lib/qrToken';
+import { DepositSuccessModal, DepositSuccessData } from './components/ui/DepositSuccessModal';
 import { syncMissionStatuses } from './services/missionService';
 import type { Mission, MissionProgress, QuizQuestion } from './types';
 import { BadgeMedal } from './components/leaderboard/BadgeMedal';
@@ -8105,6 +8106,7 @@ const ReadingTimer = ({
   const [showRewardModal, setShowRewardModal] = useState<{ total: number, bonus: number } | null>(null);
   const [showNotifications, setShowNotifications] = useState(false);
   const [depositApprovalAlert, setDepositApprovalAlert] = useState<NotificationItem | null>(null);
+  const [depositSuccessData, setDepositSuccessData] = useState<DepositSuccessData | null>(null);
   const [showChatbot, setShowChatbot] = useState(false);
   const [missionArticleContext, setMissionArticleContext] = useState<{ mission: Mission; progress: MissionProgress } | null>(null);
   const [quizMissionContext, setQuizMissionContext] = useState<Mission | null>(null);
@@ -8198,28 +8200,62 @@ const ReadingTimer = ({
   useEffect(() => {
     const notifications = userData.notifications || [];
 
-    if (state !== 'main') return;
-
     if (!notificationsBootstrappedRef.current) {
       seenNotificationIdsRef.current = new Set(notifications.map((n) => n.id));
+      const initLatest = (userData as any).latestApprovedDeposit;
+      if (initLatest?.id) {
+        seenNotificationIdsRef.current.add(initLatest.id);
+      }
       notificationsBootstrappedRef.current = true;
       return;
     }
 
+    // 1. Cek dari latestApprovedDeposit di userData (real-time saat partner kirim/setujui)
+    const latestDep = (userData as any).latestApprovedDeposit;
+    if (latestDep && latestDep.id && !seenNotificationIdsRef.current.has(latestDep.id)) {
+      const isFresh = !latestDep.timestamp || (Date.now() - Number(latestDep.timestamp) < 15 * 60 * 1000);
+      if (isFresh) {
+        seenNotificationIdsRef.current.add(latestDep.id);
+        setShowUserQR(false);
+        setState((prev) => (prev === 'waste_bank_verify' ? 'main' : prev));
+        setDepositSuccessData({
+          id: latestDep.id,
+          partnerName: latestDep.partnerName || latestDep.location || 'Bank Sampah',
+          totalPoints: Number(latestDep.totalPoints || 0),
+          totalWeight: Number(latestDep.totalWeight || 0),
+          items: latestDep.items || [],
+          date: latestDep.date || new Date().toLocaleString('id-ID'),
+        });
+        return;
+      } else {
+        seenNotificationIdsRef.current.add(latestDep.id);
+      }
+    }
+
+    // 2. Fallback: Cek dari notifikasi baru yang masuk
     const newApproval = notifications.find((n) => {
       return (
         !seenNotificationIdsRef.current.has(n.id) &&
-        isDepositApprovalNotification(n) &&
-        notificationMatchesApprovedDeposit(n)
+        isDepositApprovalNotification(n)
       );
     });
 
     seenNotificationIdsRef.current = new Set(notifications.map((n) => n.id));
 
     if (newApproval) {
-      setDepositApprovalAlert(newApproval);
+      setShowUserQR(false);
+      setState((prev) => (prev === 'waste_bank_verify' ? 'main' : prev));
+      setDepositSuccessData({
+        id: newApproval.depositId || newApproval.id,
+        partnerName: (newApproval as any).partnerName || 'Bank Sampah',
+        totalPoints: Number(newApproval.totalPoints || 0),
+        totalWeight: Number(newApproval.totalWeight || 0),
+        items: newApproval.depositItems || (newApproval as any).items || [],
+        date: newApproval.date || new Date().toLocaleString('id-ID'),
+      });
+      handleMarkAsRead(newApproval.id);
     }
-  }, [userData.notifications, userData.depositHistory, state]);
+  }, [userData.notifications, (userData as any).latestApprovedDeposit]);
 
   const sendNotificationToInstitutionAdmins = async (institutionId: string, title: string, message: string, type: 'success' | 'warning' | 'info' = 'info') => {
     try {
@@ -10481,6 +10517,15 @@ const ReadingTimer = ({
           />
         )}
       </AnimatePresence>
+
+      <DepositSuccessModal
+        data={depositSuccessData}
+        onClose={() => setDepositSuccessData(null)}
+        onViewBalance={() => {
+          setDepositSuccessData(null);
+          setState('user_dashboard');
+        }}
+      />
 
       <AnimatePresence>
         {depositApprovalAlert && (
