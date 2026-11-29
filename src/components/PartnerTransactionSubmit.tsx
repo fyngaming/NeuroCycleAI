@@ -2,7 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { collection, query, where, getDocs, doc, setDoc, onSnapshot, getDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { normalizePhotoUrl } from '../lib/photoUrl';
+import { isQrTokenFresh, QR_SCANNER_GRACE_MS } from '../lib/qrToken';
 import { logError } from '../lib/errorLogger';
+import { feedback } from './ui/FeedbackProvider';
 
 const blobToDataURL = (blob: Blob | File): Promise<string> =>
   new Promise((resolve) => {
@@ -34,7 +36,7 @@ const uploadToImgBB = async (file: Blob | File): Promise<string> => {
 };
 
 import { Loader2, Camera as CameraIcon, AlertTriangle, Check, Wifi, WifiOff, FileImage, Zap, QrCode, X } from 'lucide-react';
-import { Html5QrcodeScanner } from 'html5-qrcode';
+import { Html5Qrcode, Html5QrcodeSupportedFormats, type CameraDevice } from 'html5-qrcode';
 
 const WASTE_CATEGORIES = [
   { id: 'plastik', name: 'Plastik', pointsPerKg: 1000 },
@@ -64,7 +66,7 @@ const compressImage = (file: File, maxW = 1024, quality = 0.75): Promise<Blob> =
     img.src = url;
   });
 
-const PartnerTransactionSubmit = ({ partnerUid, onClose, onDone }: { partnerUid?: string; onClose: () => void; onDone?: () => void }) => {
+const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { partnerId?: string; partnerUid?: string; onClose: () => void; onDone?: () => void }) => {
   const [userToken, setUserToken] = useState('');
   const [category, setCategory] = useState('plastik');
   const [weight, setWeight] = useState(1);
@@ -75,14 +77,23 @@ const PartnerTransactionSubmit = ({ partnerUid, onClose, onDone }: { partnerUid?
   } | null>(null);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [showScanner, setShowScanner] = useState(false);
+  const [cameras, setCameras] = useState<CameraDevice[]>([]);
+  const [selectedCameraId, setSelectedCameraId] = useState('');
+  const [scannerError, setScannerError] = useState('');
+  const [scannerStarting, setScannerStarting] = useState(false);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
+  const qrFileInputRef = useRef<HTMLInputElement>(null);
+  const html5QrRef = useRef<Html5Qrcode | null>(null);
   const submitTimedOutRef = useRef(false);
   const isSubmittingRef = useRef(false);
+  const [resolvedPartnerId, setResolvedPartnerId] = useState<string>(partnerId || '');
   const [partnerStatus, setPartnerStatus] = useState<'pending' | 'approved' | 'rejected' | 'suspended' | null>(null);
   const [partnerName, setPartnerName] = useState('');
+  const [partnerInstitutionId, setPartnerInstitutionId] = useState<string | null>(null);
   const [scannedUser, setScannedUser] = useState<any | null>(null);
   const [loadingUser, setLoadingUser] = useState(false);
+  const [tokenError, setTokenError] = useState('');
   const [itemsList, setItemsList] = useState<Array<{ categoryId: string; categoryName: string; weight: number; points: number }>>([]);
 
   const addItem = () => {
@@ -96,22 +107,76 @@ const PartnerTransactionSubmit = ({ partnerUid, onClose, onDone }: { partnerUid?
   const totalPoints = itemsList.reduce((sum, item) => sum + item.points, 0);
 
   useEffect(() => {
-    if (!partnerUid) return;
-    const q = query(collection(db, 'partners'), where('ownerUid', '==', partnerUid));
-    const unsub = onSnapshot(q, (snap) => {
-      setPartnerStatus(!snap.empty ? snap.docs[0].data().status : null);
-      setPartnerName(!snap.empty ? snap.docs[0].data().name || 'Bank Sampah' : '');
-    });
-    return () => unsub();
-  }, [partnerUid]);
+    const lookupKey = partnerId || partnerUid;
+    if (!lookupKey) return;
+
+    let unsub: (() => void) | undefined;
+    let active = true;
+
+    const bindPartner = async () => {
+      try {
+        const directSnap = await getDoc(doc(db, 'partners', lookupKey));
+        if (!active) return;
+        if (directSnap.exists()) {
+          unsub = onSnapshot(doc(db, 'partners', lookupKey), (snap) => {
+            if (!snap.exists()) return;
+            const data = snap.data();
+            setResolvedPartnerId(snap.id);
+            setPartnerStatus(data.status || null);
+            setPartnerName(data.name || 'Bank Sampah');
+            setPartnerInstitutionId(data.institutionId || null);
+          });
+          return;
+        }
+      } catch (err) {
+        console.warn('Direct partner lookup failed, fallback to ownerUid:', err);
+      }
+
+      if (!active) return;
+      const q = query(collection(db, 'partners'), where('ownerUid', '==', lookupKey));
+      unsub = onSnapshot(q, (snap) => {
+        if (!snap.empty) {
+          const d = snap.docs[0];
+          const data = d.data();
+          setResolvedPartnerId(d.id);
+          setPartnerStatus(data.status || null);
+          setPartnerName(data.name || 'Bank Sampah');
+          setPartnerInstitutionId(data.institutionId || null);
+        } else {
+          setPartnerStatus(null);
+          setPartnerName('');
+        }
+      });
+    };
+
+    void bindPartner();
+    return () => {
+      active = false;
+      if (unsub) unsub();
+    };
+  }, [partnerId, partnerUid]);
 
   useEffect(() => {
     const trimmedToken = userToken.trim().replace(/^user:/i, '');
     if (!trimmedToken) {
       setScannedUser(null);
       setLoadingUser(false);
+      setTokenError('');
       return;
     }
+    if (trimmedToken === 'no-token') {
+      setScannedUser(null);
+      setLoadingUser(false);
+      setTokenError('QR pada perangkat nasabah belum memiliki token. Minta nasabah refresh atau buka ulang QR.');
+      return;
+    }
+    if (!isQrTokenFresh(trimmedToken, Date.now(), QR_SCANNER_GRACE_MS)) {
+      setScannedUser(null);
+      setLoadingUser(false);
+      setTokenError('QR Token kedaluwarsa (>2 menit). Minta nasabah menampilkan QR terbaru.');
+      return;
+    }
+    setTokenError('');
     setLoadingUser(true);
     const timer = setTimeout(() => {
       getDocs(query(collection(db, 'users'), where('qrToken', '==', trimmedToken)))
@@ -125,36 +190,135 @@ const PartnerTransactionSubmit = ({ partnerUid, onClose, onDone }: { partnerUid?
     return () => clearTimeout(timer);
   }, [userToken]);
 
+  const handleDecodedText = (rawText: string) => {
+    const normalized = rawText.trim().replace(/^user:/i, '');
+    if (!normalized || normalized === 'no-token') {
+      setScannerError('QR tidak berisi token nasabah yang valid. Minta nasabah memuat ulang halaman QR.');
+      return;
+    }
+    setUserToken(normalized);
+    setShowScanner(false);
+    feedback.toast.success('QR nasabah berhasil dipindai!');
+  };
+
   useEffect(() => {
     if (!showScanner) return;
-    const scanner = new Html5QrcodeScanner(
-      "reader",
-      {
-        qrbox: { width: 280, height: 280 },
-        fps: 10,
-        aspectRatio: 1.0,
-        showTorchButtonIfSupported: true
-      },
-      false
-    );
 
-    scanner.render(
-      (text) => {
-        try {
-          scanner.clear().catch(() => {});
-        } catch (_) {}
-        setUserToken(text.trim().replace(/^user:/i, ''));
-        setShowScanner(false);
-      },
-      () => {}
-    );
+    let cancelled = false;
+    setScannerError('');
+    setScannerStarting(true);
 
-    return () => {
+    const stopAndClear = async (instance: Html5Qrcode | null) => {
+      if (!instance) return;
       try {
-        scanner.clear().catch(() => {});
+        if (instance.isScanning) {
+          await instance.stop();
+        }
+      } catch (_) {}
+      try {
+        instance.clear();
       } catch (_) {}
     };
-  }, [showScanner]);
+
+    const startCameraScanner = async () => {
+      const readerEl = document.getElementById('reader');
+      if (!readerEl || cancelled) return;
+      readerEl.innerHTML = '';
+
+      const instance = new Html5Qrcode('reader', {
+        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+        useBarCodeDetectorIfSupported: true,
+        verbose: false,
+      });
+      html5QrRef.current = instance;
+
+      try {
+        let camList = cameras;
+        if (camList.length === 0) {
+          try {
+            camList = await Html5Qrcode.getCameras();
+            if (!cancelled && camList.length > 0) {
+              setCameras(camList);
+            }
+          } catch (_) {}
+        }
+        if (cancelled) {
+          await stopAndClear(instance);
+          return;
+        }
+
+        let targetCamId = selectedCameraId;
+        if (!targetCamId && camList.length > 0) {
+          const rearCam = camList.find((c) => /(back|rear|environment|belakang)/i.test(c.label));
+          targetCamId = (rearCam || camList[0]).id;
+          setSelectedCameraId(targetCamId);
+        }
+
+        const videoConstraints: MediaTrackConstraints = targetCamId
+          ? { deviceId: { exact: targetCamId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+          : { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } };
+
+        await instance.start(
+          targetCamId || { facingMode: 'environment' },
+          {
+            fps: 15,
+            disableFlip: false,
+            videoConstraints,
+          },
+          (decodedText) => {
+            if (cancelled) return;
+            cancelled = true;
+            void stopAndClear(instance);
+            handleDecodedText(decodedText);
+          },
+          () => {}
+        );
+      } catch (err: any) {
+        if (!cancelled) {
+          const msg = typeof err === 'string' ? err : err?.message || 'Tidak dapat mengakses kamera.';
+          setScannerError(
+            msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('notallowed')
+              ? 'Izin kamera ditolak browser. Aktifkan izin kamera atau gunakan "Pilih Gambar QR".'
+              : `Kamera gagal dimulai: ${msg}`
+          );
+        }
+      } finally {
+        if (!cancelled) setScannerStarting(false);
+      }
+    };
+
+    void startCameraScanner();
+
+    return () => {
+      cancelled = true;
+      const current = html5QrRef.current;
+      html5QrRef.current = null;
+      void stopAndClear(current);
+    };
+  }, [showScanner, selectedCameraId]);
+
+  const handleQrImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setScannerError('');
+    try {
+      const instance = html5QrRef.current || new Html5Qrcode('reader', {
+        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+        useBarCodeDetectorIfSupported: true,
+        verbose: false,
+      });
+      if (instance.isScanning) {
+        await instance.stop().catch(() => {});
+      }
+      const res = await instance.scanFileV2(file, false);
+      handleDecodedText(res.decodedText);
+    } catch {
+      setScannerError('QR Code tidak terdeteksi pada gambar tersebut. Pastikan foto QR jelas dan tidak terpotong.');
+      feedback.toast.error('QR tidak terbaca dari gambar.');
+    } finally {
+      if (qrFileInputRef.current) qrFileInputRef.current.value = '';
+    }
+  };
 
   const fileToBase64 = (file: File): Promise<string> => new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -165,8 +329,27 @@ const PartnerTransactionSubmit = ({ partnerUid, onClose, onDone }: { partnerUid?
 
   const submit = async () => {
     if (submitting || isSubmittingRef.current) return;
-    if (!userToken.trim()) return alert('Masukkan token QR user');
-    if (!photo) return alert('Unggah foto bukti dulu');
+    if (!userToken.trim()) {
+      feedback.toast.warning('Masukkan atau pindai token QR nasabah terlebih dahulu.');
+      return;
+    }
+    const cleanToken = userToken.trim().replace(/^user:/i, '');
+    if (cleanToken === 'no-token') {
+      const msg = 'QR belum memiliki token valid. Minta nasabah memuat ulang QR.';
+      setTokenError(msg);
+      feedback.toast.error(msg);
+      return;
+    }
+    if (!isQrTokenFresh(cleanToken, Date.now(), QR_SCANNER_GRACE_MS)) {
+      const msg = 'QR Token kedaluwarsa (>2 menit). Minta nasabah menampilkan QR terbaru.';
+      setTokenError(msg);
+      feedback.toast.error(msg);
+      return;
+    }
+    if (!photo) {
+      feedback.toast.warning('Unggah foto bukti timbangan terlebih dahulu.');
+      return;
+    }
     
     isSubmittingRef.current = true;
     setSubmitting(true);
@@ -179,6 +362,7 @@ const PartnerTransactionSubmit = ({ partnerUid, onClose, onDone }: { partnerUid?
     const finalTotalPoints = finalItems.reduce((s, i) => s + i.points, 0);
     const isUnapproved = partnerStatus !== 'approved';
     const txStatus = isUnapproved ? 'flagged_for_review' : 'pending';
+    const activePartnerId = resolvedPartnerId || partnerId || partnerUid || '';
 
     try {
       const userPromise = scannedUser
@@ -188,8 +372,8 @@ const PartnerTransactionSubmit = ({ partnerUid, onClose, onDone }: { partnerUid?
             return { uid: snap.docs[0].id, data: snap.docs[0].data() };
           });
 
-      const partnerPromise = partnerUid
-        ? getDoc(doc(db, 'partners', partnerUid)).then(docSnap => docSnap.exists() ? docSnap.data() : null)
+      const partnerPromise = activePartnerId
+        ? getDoc(doc(db, 'partners', activePartnerId)).then(docSnap => docSnap.exists() ? docSnap.data() : null)
         : Promise.resolve(null);
 
       const [resolvedUser, partnerData, photoUrl] = await Promise.all([
@@ -198,12 +382,12 @@ const PartnerTransactionSubmit = ({ partnerUid, onClose, onDone }: { partnerUid?
         compressImage(photo).then(f => uploadToImgBB(f))
       ]);
 
-      const partnerInstitutionId = partnerData?.institutionId || null;
+      const resolvedInstId = partnerData?.institutionId || partnerInstitutionId || null;
 
       // Cari transaksi pending yang sudah ada (dari WasteBankVerify user)
       const existingTxSnap = await getDocs(query(
         collection(db, 'transactions'),
-        where('partnerUid', '==', partnerUid || 'unverified'),
+        where('partnerUid', '==', activePartnerId || 'unverified'),
         where('userToken', '==', trimmedToken),
         where('status', '==', 'pending')
       ));
@@ -216,8 +400,9 @@ const PartnerTransactionSubmit = ({ partnerUid, onClose, onDone }: { partnerUid?
         await updateDoc(doc(db, 'transactions', txId), {
           status: txStatus,
           updatedAt: new Date().toISOString(),
-          institutionId: partnerInstitutionId || null,
-          partnerId: partnerUid || null,
+          institutionId: resolvedInstId,
+          partnerId: activePartnerId || null,
+          partnerUid: activePartnerId || 'unverified',
           userName: resolvedUser?.data?.displayName || resolvedUser?.data?.name || (resolvedUser?.data?.email ? resolvedUser.data.email.split('@')[0] : 'Nasabah'),
           userEmail: resolvedUser?.data?.email || '',
           // Simpan foto bukti agar terlihat di dashboard admin
@@ -229,9 +414,9 @@ const PartnerTransactionSubmit = ({ partnerUid, onClose, onDone }: { partnerUid?
         txId = doc(collection(db, 'transactions')).id;
         const txDocRef = doc(db, 'transactions', txId);
         await setDoc(txDocRef, {
-          partnerUid: partnerUid || 'unverified',
-          partnerId: partnerUid || null,
-          partnerName: partnerName || (isUnapproved ? 'Bank Sampah Belum Terdaftar' : 'Bank Sampah'),
+          partnerUid: activePartnerId || 'unverified',
+          partnerId: activePartnerId || null,
+          partnerName: partnerData?.name || partnerName || (isUnapproved ? 'Bank Sampah Belum Terdaftar' : 'Bank Sampah'),
           userUid: resolvedUser.uid,
           userName: resolvedUser?.data?.displayName || resolvedUser?.data?.name || (resolvedUser?.data?.email ? resolvedUser.data.email.split('@')[0] : 'Nasabah'),
           userEmail: resolvedUser?.data?.email || '',
@@ -246,7 +431,7 @@ const PartnerTransactionSubmit = ({ partnerUid, onClose, onDone }: { partnerUid?
           status: txStatus,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
-          institutionId: partnerInstitutionId
+          institutionId: resolvedInstId
         });
       }
 
@@ -312,7 +497,7 @@ const PartnerTransactionSubmit = ({ partnerUid, onClose, onDone }: { partnerUid?
         stack: e instanceof Error ? e.stack : undefined,
         metadata: { category, weight: finalTotalWeight, points: finalTotalPoints, partnerUid, userToken: trimmedToken }
       });
-      alert('Gagal: ' + e.message);
+      feedback.toast.error('Gagal mengirim setoran: ' + e.message);
     } finally {
       isSubmittingRef.current = false;
       setSubmitting(false);
@@ -366,38 +551,96 @@ const PartnerTransactionSubmit = ({ partnerUid, onClose, onDone }: { partnerUid?
     <>
       {/* Modal Scanner QR Terpisah & Diperbesar */}
       {showScanner && (
-        <div className="fixed inset-0 bg-stone-900/80 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div className="bg-white rounded-[32px] p-6 w-full max-w-lg shadow-2xl flex flex-col border border-stone-200 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between mb-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 bg-stone-900/80 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
+          <div className="bg-white rounded-[32px] p-5 sm:p-6 w-full max-w-lg shadow-2xl flex flex-col border border-stone-200 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
                   <QrCode size={22} />
                 </div>
                 <div>
                   <h4 className="font-black text-lg text-stone-900">Pindai QR Nasabah</h4>
-                  <p className="text-xs text-stone-500">Arahkan kamera ke QR Code milik pengguna</p>
+                  <p className="text-xs text-stone-500">Arahkan kamera ke QR Code (beri sedikit jarak agar tepi putih terlihat)</p>
                 </div>
               </div>
               <button
                 type="button"
+                aria-label="Tutup Scanner"
                 onClick={() => setShowScanner(false)}
-                className="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center font-bold text-sm transition-colors"
+                className="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center font-bold text-sm transition-colors cursor-pointer"
                 title="Tutup Scanner"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <div className="w-full rounded-2xl overflow-hidden bg-stone-950 p-2 min-h-[300px] flex flex-col items-center justify-center shadow-inner">
-              <div id="reader" className="w-full text-stone-100" />
+            {cameras.length > 1 && (
+              <div className="mb-3 flex items-center gap-2">
+                <label className="text-[10px] font-black uppercase tracking-wider text-stone-500 shrink-0">
+                  Kamera:
+                </label>
+                <select
+                  value={selectedCameraId}
+                  onChange={(e) => setSelectedCameraId(e.target.value)}
+                  className="flex-1 px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-semibold text-stone-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                >
+                  {cameras.map((cam, idx) => (
+                    <option key={cam.id} value={cam.id}>
+                      {cam.label || `Kamera ${idx + 1}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="relative w-full rounded-2xl overflow-hidden bg-stone-950 min-h-[280px] flex flex-col items-center justify-center shadow-inner">
+              <div id="reader" className="w-full text-stone-100 [&_video]:w-full [&_video]:rounded-2xl [&_video]:object-cover" />
+              {scannerStarting && (
+                <div className="absolute inset-0 bg-stone-950/80 flex flex-col items-center justify-center gap-2 text-stone-200">
+                  <Loader2 size={28} className="animate-spin text-emerald-400" />
+                  <span className="text-xs font-semibold">Menyalakan kamera...</span>
+                </div>
+              )}
+              {!scannerStarting && !scannerError && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <div className="w-56 h-56 sm:w-64 sm:h-64 relative">
+                    <span className="absolute top-0 left-0 w-7 h-7 border-t-4 border-l-4 border-emerald-400 rounded-tl-xl" />
+                    <span className="absolute top-0 right-0 w-7 h-7 border-t-4 border-r-4 border-emerald-400 rounded-tr-xl" />
+                    <span className="absolute bottom-0 left-0 w-7 h-7 border-b-4 border-l-4 border-emerald-400 rounded-bl-xl" />
+                    <span className="absolute bottom-0 right-0 w-7 h-7 border-b-4 border-r-4 border-emerald-400 rounded-br-xl" />
+                  </div>
+                </div>
+              )}
             </div>
 
-            <div className="mt-4 flex items-center justify-between text-xs">
-              <span className="text-stone-500">💡 Scanner akan otomatis membaca kode dan mengisi token</span>
+            {scannerError && (
+              <div className="mt-3 p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold text-rose-700 flex items-start gap-2">
+                <AlertTriangle size={15} className="shrink-0 mt-0.5" />
+                <span>{scannerError}</span>
+              </div>
+            )}
+
+            <input
+              ref={qrFileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleQrImageUpload}
+            />
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => qrFileInputRef.current?.click()}
+                className="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <FileImage size={14} />
+                <span>Pilih Gambar QR</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setShowScanner(false)}
-                className="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold rounded-xl transition-colors"
+                className="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold rounded-xl transition-colors cursor-pointer ml-auto"
               >
                 Tutup Kamera
               </button>
@@ -474,19 +717,26 @@ const PartnerTransactionSubmit = ({ partnerUid, onClose, onDone }: { partnerUid?
                     <div className="min-w-0">
                       <p className="font-bold text-xs text-stone-900 truncate flex items-center gap-1">
                         <span>{scannedUser.displayName || 'Nasabah'}</span>
-                        <span className="text-[9px] bg-emerald-200 text-emerald-800 font-bold px-1.5 py-0.5 rounded-full">Terdaftar</span>
+                        <span className="text-[10px] bg-emerald-200 text-emerald-800 font-bold px-1.5 py-0.5 rounded-full">Terdaftar</span>
                       </p>
                       <p className="text-[10px] text-stone-500 truncate">{scannedUser.email || scannedUser.qrToken}</p>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <span className="text-[9px] uppercase font-bold text-stone-400 block">Saldo NP</span>
+                    <span className="text-[10px] uppercase font-bold text-stone-400 block">Saldo NP</span>
                     <span className="font-black text-xs text-emerald-700">{Number(scannedUser.points || 0).toLocaleString()} NP</span>
                   </div>
                 </div>
               )}
 
-              {!loadingUser && !scannedUser && userToken.trim().length > 0 && (
+              {tokenError && (
+                <div className="mt-2.5 p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold text-rose-700 flex items-center gap-1.5">
+                  <AlertTriangle size={14} className="shrink-0" />
+                  <span>{tokenError}</span>
+                </div>
+              )}
+
+              {!loadingUser && !scannedUser && !tokenError && userToken.trim().length > 0 && (
                 <div className="mt-2.5 p-2 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-700 flex items-center gap-1.5">
                   <AlertTriangle size={14} className="shrink-0" />
                   <span>Token manual dimasukkan (belum terhubung ke akun terdaftar).</span>

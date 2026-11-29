@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'framer-motion';
+import { motion } from 'motion/react';
 import { Monitor, Smartphone, Sparkles } from 'lucide-react';
 
 export type ViewMode = 'desktop' | 'mobile';

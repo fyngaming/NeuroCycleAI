@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { db } from '../lib/firebase';
+import { feedback } from './ui/FeedbackProvider';
 import { 
   collection, 
   onSnapshot, 
@@ -91,11 +92,11 @@ export default function RewardManagement() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
-      alert('Nama hadiah tidak boleh kosong!');
+      feedback.toast.warning('Nama hadiah tidak boleh kosong!');
       return;
     }
     if (points <= 0) {
-      alert('Poin yang dibutuhkan harus lebih besar dari 0!');
+      feedback.toast.warning('Poin yang dibutuhkan harus lebih besar dari 0!');
       return;
     }
 
@@ -112,32 +113,36 @@ export default function RewardManagement() {
         // Update
         const docRef = doc(db, 'rewards', editingId);
         await setDoc(docRef, rewardData, { merge: true });
-        alert('Reward berhasil diperbarui!');
+        feedback.toast.success('Reward berhasil diperbarui!');
       } else {
         // Create
         await addDoc(collection(db, 'rewards'), rewardData);
-        alert('Reward baru berhasil ditambahkan!');
+        feedback.toast.success('Reward baru berhasil ditambahkan!');
       }
       resetForm();
     } catch (err: any) {
       console.error('Error saving reward:', err);
-      alert('Gagal menyimpan reward: ' + err.message);
+      feedback.toast.error('Gagal menyimpan reward: ' + err.message);
     }
   };
 
   const handleDelete = async (id: string, name: string) => {
-    if (!window.confirm(`Apakah Anda yakin ingin menghapus reward "${name}"?`)) {
-      return;
-    }
+    const ok = await feedback.confirm({
+      title: 'Hapus Reward',
+      message: `Apakah Anda yakin ingin menghapus reward "${name}"?`,
+      confirmLabel: 'Hapus',
+      tone: 'danger',
+    });
+    if (!ok) return;
     try {
       await deleteDoc(doc(db, 'rewards', id));
-      alert('Reward berhasil dihapus!');
+      feedback.toast.success('Reward berhasil dihapus!');
       if (editingId === id) {
         resetForm();
       }
     } catch (err: any) {
       console.error('Error deleting reward:', err);
-      alert('Gagal menghapus reward: ' + err.message);
+      feedback.toast.error('Gagal menghapus reward: ' + err.message);
     }
   };
 
@@ -308,11 +313,11 @@ export default function RewardManagement() {
                 {/* Details */}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-0.5">
-                    <span className="text-[8px] font-black uppercase tracking-widest px-2 py-0.5 bg-stone-100 rounded-md text-stone-500">
+                    <span className="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 bg-stone-100 rounded-md text-stone-500">
                       {reward.category}
                     </span>
                     {!reward.isActive && (
-                      <span className="text-[8px] font-black uppercase tracking-widest px-2 py-0.5 bg-red-50 text-red-500 rounded-md">
+                      <span className="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 bg-red-50 text-red-500 rounded-md">
                         Non-aktif
                       </span>
                     )}

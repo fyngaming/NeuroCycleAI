@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'framer-motion';
+import { motion } from 'motion/react';
 import {
   Leaf,
   MapPin,
@@ -78,7 +78,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               <h1 className="text-lg font-display font-black text-stone-900 tracking-tight leading-none group-hover:text-emerald-700 transition-colors">
                 NeuroCycle
               </h1>
-              <span className="text-[8px] font-black uppercase text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded-full border border-emerald-300">
+              <span className="text-[10px] font-black uppercase text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded-full border border-emerald-300">
                 Portal
               </span>
             </div>
@@ -105,7 +105,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
 
       {/* ── 3. Scrollable Navigation Menu (Scroll Down Enabled) ── */}
       <div className="flex-1 overflow-y-auto px-3 py-2 space-y-1 scrollbar-thin scrollbar-thumb-stone-200 hover:scrollbar-thumb-stone-300">
-        <p className="px-3 pt-1 pb-1.5 text-[9px] font-black uppercase tracking-widest text-stone-400">
+        <p className="px-3 pt-1 pb-1.5 text-[10px] font-black uppercase tracking-widest text-stone-400">
           Menu Navigasi
         </p>
 
@@ -137,7 +137,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               </div>
 
               {item.badge && (
-                <span className={`text-[8px] font-black uppercase px-2 py-0.5 rounded-full ${
+                <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
                   isActive
                     ? 'bg-emerald-200/80 text-emerald-900'
                     : 'bg-stone-100 text-stone-500 group-hover:bg-emerald-100 group-hover:text-emerald-700'
@@ -160,7 +160,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               {userData.streak || 1} Hari
             </span>
           </div>
-          <span className="text-[9px] font-black uppercase tracking-wider text-orange-600 bg-orange-100 px-2 py-0.5 rounded-full">
+          <span className="text-[10px] font-black uppercase tracking-wider text-orange-600 bg-orange-100 px-2 py-0.5 rounded-full">
             NeuroStreak
           </span>
         </div>
@@ -210,7 +210,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           >
             <Bell size={15} />
             {unreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-red-500 rounded-full border-2 border-white text-white text-[8px] font-black flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-red-500 rounded-full border-2 border-white text-white text-[10px] font-black flex items-center justify-center">
                 {unreadCount > 9 ? '9+' : unreadCount}
               </span>
             )}

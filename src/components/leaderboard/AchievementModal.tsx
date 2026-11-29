@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from 'motion/react';
 import { X, Award, Sparkles, Trophy, CheckCircle2, Lock, Info, Medal, ArrowRight, ExternalLink } from 'lucide-react';
 import { BadgeMedal, BADGE_DEFINITIONS, BadgeCategory, BadgeRank } from './BadgeMedal';
 import type { UserBadge } from '../../types';

@@ -10,6 +10,18 @@
   --color-charcoal: #333333;
 }
 
+@utility focus-eco {
+  @apply focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500;
+}
+
+@utility btn-eco {
+  @apply inline-flex items-center justify-center gap-2 rounded-2xl font-bold transition-all active:scale-95 cursor-pointer disabled:opacity-50 disabled:pointer-events-none;
+}
+
+@utility skeleton-shimmer {
+  @apply bg-stone-200/75 animate-pulse rounded-2xl;
+}
+
 @utility hide-scrollbar {
   &::-webkit-scrollbar {
     display: none;
@@ -34,4 +46,30 @@
 
 .markdown-body p {
   @apply mb-3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .print-avoid-break {
+    break-inside: avoid;
+  }
 }

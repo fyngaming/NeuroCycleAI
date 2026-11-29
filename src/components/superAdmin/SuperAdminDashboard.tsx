@@ -3,6 +3,7 @@ import { Lock, Copy, Award, Trophy } from 'lucide-react';
 import LeaderboardRewardSettings from '../admin/LeaderboardRewardSettings';
 import { db } from '../../lib/firebase';
 import { normalizePhotoUrl } from '../../lib/photoUrl';
+import { feedback } from '../ui/FeedbackProvider';
 import {
   collection,
   doc,
@@ -106,7 +107,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
 
   const handleAssignAdmin = async () => {
     if (!assigningInstitution || !selectedUserEmail.trim()) {
-      alert('Email user harus diisi!');
+      feedback.toast.warning('Email user harus diisi!');
       return;
     }
     try {
@@ -114,7 +115,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
       const usersSnap = await getDocs(usersQuery);
       
       if (usersSnap.empty) {
-        alert('User dengan email tersebut tidak ditemukan!');
+        feedback.toast.error('User dengan email tersebut tidak ditemukan!');
         return;
       }
 
@@ -130,19 +131,19 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
         email: selectedUserEmail.trim()
       });
 
-      alert('Admin institusi berhasil diassign!');
+      feedback.toast.success('Admin institusi berhasil diassign!');
       setShowAssignAdminForm(false);
       setAssigningInstitution(null);
       setSelectedUserEmail('');
     } catch (e) {
       console.error('Gagal assign admin:', e);
-      alert('Gagal assign admin institusi');
+      feedback.toast.error('Gagal assign admin institusi.');
     }
   };
 
   const handleReassignInstitution = async () => {
     if (!reassigningUser || !reassignInstitutionId) {
-      alert('Pilih institusi terlebih dahulu!');
+      feedback.toast.warning('Pilih institusi terlebih dahulu!');
       return;
     }
     try {
@@ -152,12 +153,12 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
         institutionName: instDoc?.name || ''
       });
 
-      alert('Institusi user berhasil diubah!');
+      feedback.toast.success('Institusi user berhasil diubah!');
       setReassigningUser(null);
       setReassignInstitutionId('');
     } catch (e) {
       console.error('Gagal reassign institution:', e);
-      alert('Gagal mengubah institusi user');
+      feedback.toast.error('Gagal mengubah institusi user.');
     }
   };
 
@@ -428,12 +429,12 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
               className={`px-4 py-2 rounded-xl text-xs font-black whitespace-nowrap cursor-pointer transition-all ${activeTab === tab.id ? 'bg-stone-900 text-white' : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-50'}`}>
               {tab.label}
               {tab.id === 'leaderboard_claims' && leaderboardClaims.length > 0 && (
-                <span className="ml-1.5 bg-amber-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full">
+                <span className="ml-1.5 bg-amber-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full">
                   {leaderboardClaims.length}
                 </span>
               )}
               {tab.id === 'error_logs' && stats.totalErrors > 0 && (
-                <span className="ml-1.5 bg-red-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full">
+                <span className="ml-1.5 bg-red-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full">
                   {stats.totalErrors}
                 </span>
               )}
@@ -480,12 +481,12 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
                         <td className="px-6 py-4 text-xs text-stone-500 capitalize">{inst.type || '-'}</td>
                         <td className="px-6 py-4 text-xs text-stone-500">{displayEmail}</td>
                         <td className="px-6 py-4">
-                          <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase border ${inst.approvalStatus === 'approved' ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : inst.approvalStatus === 'pending' ? 'bg-amber-100 text-amber-700 border-amber-200' : inst.approvalStatus === 'rejected' ? 'bg-red-100 text-red-700 border-red-200' : 'bg-stone-100 text-stone-700 border-stone-200'}`}>
+                          <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border ${inst.approvalStatus === 'approved' ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : inst.approvalStatus === 'pending' ? 'bg-amber-100 text-amber-700 border-amber-200' : inst.approvalStatus === 'rejected' ? 'bg-red-100 text-red-700 border-red-200' : 'bg-stone-100 text-stone-700 border-stone-200'}`}>
                             {inst.approvalStatus === 'approved' ? 'Disetujui' : inst.approvalStatus === 'pending' ? 'Menunggu' : inst.approvalStatus === 'rejected' ? 'Ditolak' : 'Belum Diproses'}
                           </span>
                         </td>
                         <td className="px-6 py-4">
-                          <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase border ${inst.status === 'active' ? 'bg-blue-100 text-blue-700 border-blue-200' : inst.status === 'suspended' ? 'bg-orange-100 text-orange-700 border-orange-200' : 'bg-stone-100 text-stone-500 border-stone-200'}`}>
+                          <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border ${inst.status === 'active' ? 'bg-blue-100 text-blue-700 border-blue-200' : inst.status === 'suspended' ? 'bg-orange-100 text-orange-700 border-orange-200' : 'bg-stone-100 text-stone-500 border-stone-200'}`}>
                             {inst.status === 'active' ? 'Aktif' : inst.status === 'suspended' ? 'Suspended' : inst.status || 'Pending'}
                           </span>
                         </td>
@@ -512,10 +513,10 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
                                         });
                                         await updateDoc(doc(db, 'users', adminU.id || adminU.uid), { notifications: notifs });
                                       }
-                                      alert(`✅ Institusi "${inst.name}" berhasil disetujui!`);
+                                      feedback.toast.success(`Institusi "${inst.name}" berhasil disetujui!`);
                                     } catch (e) {
                                       console.error('Gagal approve institusi:', e);
-                                      alert('Gagal menyetujui institusi');
+                                      feedback.toast.error('Gagal menyetujui institusi.');
                                     }
                                   }}
                                   className="px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-xl text-[10px] font-black uppercase tracking-widest border border-emerald-200 hover:bg-emerald-100 transition-all active:scale-95"
@@ -524,7 +525,15 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
                                 </button>
                                 <button
                                   onClick={async () => {
-                                    const reason = prompt(`Alasan penolakan untuk "${inst.name}":`) || 'Tidak memenuhi kriteria';
+                                    const reasonInput = await feedback.prompt({
+                                      title: `Tolak Institusi "${inst.name}"`,
+                                      message: 'Alasan penolakan akan dikirim ke notifikasi admin institusi.',
+                                      placeholder: 'Contoh: Data sekolah belum valid',
+                                      defaultValue: 'Tidak memenuhi kriteria',
+                                      confirmLabel: 'Tolak',
+                                    });
+                                    if (reasonInput === null) return;
+                                    const reason = reasonInput || 'Tidak memenuhi kriteria';
                                     try {
                                       await updateDoc(doc(db, 'institutions', inst.id), { approvalStatus: 'rejected', status: 'suspended' });
                                       const adminU = users.find((u: any) => u.role === 'institution_admin' && u.institutionId === inst.id);
@@ -540,10 +549,10 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
                                         });
                                         await updateDoc(doc(db, 'users', adminU.id || adminU.uid), { notifications: notifs });
                                       }
-                                      alert(`❌ Institusi "${inst.name}" ditolak.`);
+                                      feedback.toast.info(`Institusi "${inst.name}" ditolak.`);
                                     } catch (e) {
                                       console.error('Gagal reject institusi:', e);
-                                      alert('Gagal menolak institusi');
+                                      feedback.toast.error('Gagal menolak institusi.');
                                     }
                                   }}
                                   className="px-3 py-1.5 bg-red-50 text-red-600 rounded-xl text-[10px] font-black uppercase tracking-widest border border-red-200 hover:bg-red-100 transition-all active:scale-95"
@@ -556,7 +565,13 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
                             {inst.status !== 'active' && (
                               <button
                                 onClick={async () => {
-                                  if (!window.confirm(`Aktifkan institusi "${inst.name}"? Institusi akan bisa digunakan partner untuk mendaftar.`)) return;
+                                  const ok = await feedback.confirm({
+                                    title: 'Aktifkan Institusi',
+                                    message: `Aktifkan institusi "${inst.name}"? Institusi akan bisa digunakan partner untuk mendaftar.`,
+                                    confirmLabel: 'Aktifkan',
+                                    tone: 'emerald',
+                                  });
+                                  if (!ok) return;
                                   try {
                                     await updateDoc(doc(db, 'institutions', inst.id), {
                                       status: 'active',
@@ -575,10 +590,10 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
                                       });
                                       await updateDoc(doc(db, 'users', adminU.id || adminU.uid), { notifications: notifs });
                                     }
-                                    alert(`✅ Institusi "${inst.name}" berhasil diaktifkan!`);
+                                    feedback.toast.success(`Institusi "${inst.name}" berhasil diaktifkan!`);
                                   } catch (e) {
                                     console.error('Gagal aktifkan institusi:', e);
-                                    alert('Gagal mengaktifkan institusi');
+                                    feedback.toast.error('Gagal mengaktifkan institusi.');
                                   }
                                 }}
                                 className="px-3 py-1.5 bg-emerald-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-emerald-700 transition-all active:scale-95 shadow-sm"
@@ -590,7 +605,12 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
                             {inst.status === 'active' && (
                               <button
                                 onClick={async () => {
-                                  const reason = prompt(`Alasan nonaktifkan/banned "${inst.name}"? (opsional)`);
+                                  const reason = await feedback.prompt({
+                                    title: `Nonaktifkan "${inst.name}"`,
+                                    message: 'Masukkan alasan penonaktifan (opsional).',
+                                    placeholder: 'Dinonaktifkan oleh Super Admin',
+                                    confirmLabel: 'Nonaktifkan',
+                                  });
                                   if (reason === null) return;
                                   try {
                                     await updateDoc(doc(db, 'institutions', inst.id), {
@@ -612,10 +632,10 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
                                       });
                                       await updateDoc(doc(db, 'users', adminU.id || adminU.uid), { notifications: notifs });
                                     }
-                                    alert(`🚫 Institusi "${inst.name}" berhasil dinonaktifkan.`);
+                                    feedback.toast.info(`Institusi "${inst.name}" berhasil dinonaktifkan.`);
                                   } catch (e) {
                                     console.error('Gagal nonaktifkan institusi:', e);
-                                    alert('Gagal menonaktifkan institusi');
+                                    feedback.toast.error('Gagal menonaktifkan institusi.');
                                   }
                                 }}
                                 className="px-3 py-1.5 bg-red-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-red-700 transition-all active:scale-95 shadow-sm"
@@ -669,7 +689,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
                       <td className="px-6 py-4 text-sm font-bold text-stone-800">{p.name}</td>
                       <td className="px-6 py-4 text-xs text-stone-500">{p.email}</td>
                       <td className="px-6 py-4">
-                        <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase border ${
+                        <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border ${
                           p.status === 'approved' ? 'bg-emerald-100 text-emerald-700 border-emerald-200' :
                           p.status === 'pending' ? 'bg-amber-100 text-amber-700 border-amber-200' :
                           p.status === 'rejected' ? 'bg-red-100 text-red-700 border-red-200' :
@@ -689,7 +709,15 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
                         {p.status === 'approved' ? (
                           <button
                             onClick={async () => {
-                              const reason = prompt(`Masukkan alasan penonaktifan untuk "${p.name}" (opsional):`) || 'Dinonaktifkan oleh Super Admin';
+                              const reasonInput = await feedback.prompt({
+                                title: `Nonaktifkan Partner "${p.name}"`,
+                                message: 'Masukkan alasan penonaktifan (opsional).',
+                                placeholder: 'Dinonaktifkan oleh Super Admin',
+                                defaultValue: 'Dinonaktifkan oleh Super Admin',
+                                confirmLabel: 'Nonaktifkan',
+                              });
+                              if (reasonInput === null) return;
+                              const reason = reasonInput || 'Dinonaktifkan oleh Super Admin';
                               try {
                                 await updateDoc(doc(db, 'partners', p.id), {
                                   status: 'suspended',
@@ -697,10 +725,10 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
                                   suspensionReason: reason,
                                   suspendedBy: 'super_admin'
                                 });
-                                alert(`⛔ Partner "${p.name}" berhasil dinonaktifkan.`);
+                                feedback.toast.info(`Partner "${p.name}" berhasil dinonaktifkan.`);
                               } catch (e) {
                                 console.error('Gagal menonaktifkan partner:', e);
-                                alert('Gagal menonaktifkan partner.');
+                                feedback.toast.error('Gagal menonaktifkan partner.');
                               }
                             }}
                             className="px-3 py-1.5 bg-red-50 text-red-700 rounded-xl text-[10px] font-black uppercase tracking-widest border border-red-200 hover:bg-red-100 transition-all active:scale-95 shadow-sm"
@@ -719,10 +747,10 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
                                   suspensionReason: '',
                                   rejectionReason: ''
                                 });
-                                alert(`✅ Partner "${p.name}" berhasil diaktifkan kembali!`);
+                                feedback.toast.success(`Partner "${p.name}" berhasil diaktifkan kembali!`);
                               } catch (e) {
                                 console.error('Gagal mengaktifkan partner:', e);
-                                alert('Gagal mengaktifkan partner.');
+                                feedback.toast.error('Gagal mengaktifkan partner.');
                               }
                             }}
                             className="px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-xl text-[10px] font-black uppercase tracking-widest border border-emerald-200 hover:bg-emerald-100 transition-all active:scale-95 shadow-sm"
@@ -838,7 +866,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
                   {paginatedErrorLogs.map((log: any) => (
                     <tr key={log.id} className="hover:bg-stone-50/50">
                       <td className="px-6 py-4">
-                        <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase border ${
+                        <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border ${
                           log.severity === 'CRITICAL' ? 'bg-red-100 text-red-600 border-red-200' :
                           log.severity === 'ERROR' ? 'bg-orange-100 text-orange-600 border-orange-200' :
                           log.severity === 'WARNING' ? 'bg-amber-100 text-amber-600 border-amber-200' :
@@ -950,7 +978,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
                         <p className="text-[11px] text-stone-500 font-medium mt-0.5">{userName}</p>
                       )}
                       {tx.userToken && (
-                        <p className="text-[9px] text-stone-400 font-mono mt-0.5">Token: {tx.userToken}</p>
+                        <p className="text-[10px] text-stone-400 font-mono mt-0.5">Token: {tx.userToken}</p>
                       )}
                     </div>
 
@@ -1024,7 +1052,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
 
                     {/* Status */}
                     <div>
-                      <span className={`inline-block px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border ${
+                      <span className={`inline-block px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border ${
                         tx.status === 'approved' ? 'bg-emerald-100 text-emerald-700 border-emerald-200' :
                         tx.status === 'pending'  ? 'bg-amber-100 text-amber-700 border-amber-200' :
                         tx.status === 'rejected' ? 'bg-red-100 text-red-700 border-red-200' :
@@ -1134,7 +1162,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
                               <Award size={18} className="text-amber-500" />
                             </div>
                             <div className="min-w-0">
-                              <span className="text-[9px] font-black uppercase tracking-widest block text-amber-600">
+                              <span className="text-[10px] font-black uppercase tracking-widest block text-amber-600">
                                 Reward Leaderboard
                               </span>
                               <p className="font-bold text-stone-900 text-xs sm:text-sm truncate max-w-[240px]">
@@ -1162,7 +1190,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
 
                         {/* Status */}
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <span className="inline-block px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-wider border bg-emerald-100 text-emerald-700 border-emerald-200">
+                          <span className="inline-block px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border bg-emerald-100 text-emerald-700 border-emerald-200">
                             Diterima
                           </span>
                         </td>
@@ -1321,8 +1349,9 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
                             <div className="flex items-center gap-2">
                               <code className="bg-stone-100 px-3 py-1.5 rounded-lg text-xs font-mono text-stone-700 border border-stone-200">{adminUser.password}</code>
                               <button
-                                onClick={() => { navigator.clipboard.writeText(adminUser.password); alert('Password berhasil disalin!'); }}
-                                className="p-1.5 bg-stone-100 rounded-lg hover:bg-stone-200 transition-all"
+                                onClick={() => { navigator.clipboard.writeText(adminUser.password); feedback.toast.success('Password berhasil disalin!'); }}
+                                className="p-1.5 bg-stone-100 rounded-lg hover:bg-stone-200 transition-all cursor-pointer"
+                                aria-label="Salin password"
                                 title="Salin password"
                               >
                                 <Copy size={12} className="text-stone-500" />
@@ -1337,7 +1366,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
                           {inst.createdAt ? new Date(inst.createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
                         </td>
                         <td className="px-6 py-4">
-                          <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase border ${
+                          <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border ${
                             inst.approvalStatus === 'approved' ? 'bg-emerald-100 text-emerald-700 border-emerald-200' :
                             inst.approvalStatus === 'pending'  ? 'bg-amber-100 text-amber-700 border-amber-200' :
                             inst.approvalStatus === 'rejected' ? 'bg-red-100 text-red-700 border-red-200' :
@@ -1349,7 +1378,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
                           </span>
                         </td>
                         <td className="px-6 py-4">
-                          <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase border ${
+                          <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border ${
                             adminUser ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-stone-100 text-stone-400 border-stone-200'
                           }`}>{adminUser ? 'Terdaftar' : 'Belum Terdaftar'}</span>
                         </td>

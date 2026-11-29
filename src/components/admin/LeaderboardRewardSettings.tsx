@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { motion } from 'motion/react';
 import { Trophy, Save, RotateCcw, CheckCircle2, Gift, Camera, Recycle, Brain } from 'lucide-react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
+import { feedback } from '../ui/FeedbackProvider';
 import type { LeaderboardRewardConfig } from '../../types';
 
 const DEFAULT_CONFIG: LeaderboardRewardConfig = {
@@ -49,15 +50,22 @@ export const LeaderboardRewardSettings: React.FC = () => {
       setTimeout(() => setSavedSuccess(false), 3000);
     } catch (err) {
       console.error('Failed to save rewards:', err);
-      alert('Gagal menyimpan pengaturan hadiah.');
+      feedback.toast.error('Gagal menyimpan pengaturan hadiah.');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleReset = () => {
-    if (window.confirm('Reset nominal hadiah ke nilai default sistem?')) {
+  const handleReset = async () => {
+    const ok = await feedback.confirm({
+      title: 'Reset Pengaturan Hadiah',
+      message: 'Reset nominal hadiah ke nilai default sistem?',
+      confirmLabel: 'Reset',
+      tone: 'amber',
+    });
+    if (ok) {
       setConfig(DEFAULT_CONFIG);
+      feedback.toast.info('Nominal hadiah dikembalikan ke nilai default.');
     }
   };
 

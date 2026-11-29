@@ -11,6 +11,7 @@ import {
   getAllUserMissionProgress,
 } from '../services/missionService';
 import { logError } from '../lib/errorLogger';
+import { feedback } from './ui/FeedbackProvider';
 import type { Mission, MissionProgress } from '../types';
 
 // ─── Countdown Timer Hook ─────────────────────────────────────────
@@ -175,7 +176,7 @@ export const ProofUpload: React.FC<ProofUploadProps> = ({
         stack: err instanceof Error ? err.stack : undefined,
         metadata: { missionId: mission.id, missionTitle: mission.title }
       });
-      alert('Gagal menyimpan. Coba lagi.');
+      feedback.toast.error('Gagal menyimpan bukti foto. Coba lagi.');
     } finally {
       setUploading(false);
     }
@@ -394,13 +395,13 @@ const MissionCard = ({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1 flex-wrap">
             <h3 className="font-bold text-stone-900 text-sm sm:text-base leading-snug">{mission.title}</h3>
-            {claimed && <span className="text-[8px] font-black bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full uppercase tracking-widest shrink-0">Selesai</span>}
+            {claimed && <span className="text-[10px] font-black bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full uppercase tracking-widest shrink-0">Selesai</span>}
           </div>
           <p className="text-xs text-stone-500 leading-relaxed line-clamp-2">{mission.description}</p>
         </div>
         <div className="text-right shrink-0 bg-emerald-50 px-2.5 py-1 rounded-xl border border-emerald-100">
           <p className="text-xs sm:text-sm font-black text-emerald-700">+{mission.rewardPoints.toLocaleString()}</p>
-          <p className="text-[8px] text-emerald-600 font-bold uppercase tracking-wider">NP</p>
+          <p className="text-[10px] text-emerald-600 font-bold uppercase tracking-wider">NP</p>
         </div>
       </div>
 

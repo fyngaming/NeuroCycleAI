@@ -80,7 +80,7 @@ export const MapContainer = ({ onClose }: MapContainerProps) => {
               Batal & Kembali
             </button>
 
-            <p className="text-[9px] font-black text-stone-300 uppercase tracking-[0.3em]">
+            <p className="text-[10px] font-black text-stone-300 uppercase tracking-[0.3em]">
               Sistem akan mencari di area sekitarmu
             </p>
           </div>

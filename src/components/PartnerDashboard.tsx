@@ -4,6 +4,7 @@ import { collection, query, where, onSnapshot, doc, getDoc, getDocs, updateDoc, 
 import { db } from '../lib/firebase';
 import { normalizePhotoUrl } from '../lib/photoUrl';
 import PartnerTransactionSubmit from './PartnerTransactionSubmit';
+import { feedback } from './ui/FeedbackProvider';
 
 const uploadToImgBB = async (blob: Blob): Promise<string> => {
   const apiKey = import.meta.env.VITE_IMGBB_API_KEY;
@@ -95,15 +96,17 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
     return () => unsub();
   }, [uid, partnerId]);
 
+  const resolvedPartnerId = partner?.id || partnerId || '';
+
   useEffect(() => {
-    if (!partnerId) return;
-    const q = query(collection(db, 'transactions'), where('partnerUid', '==', partnerId));
+    if (!resolvedPartnerId) return;
+    const q = query(collection(db, 'transactions'), where('partnerUid', '==', resolvedPartnerId));
     const unsub = onSnapshot(q, (snap) => {
       const allTxs = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter((tx: any) => tx.photoUrl && typeof tx.photoUrl === 'string' && tx.photoUrl.trim() !== '');
       setTxs(allTxs.sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
     });
     return () => unsub();
-  }, [partnerId]);
+  }, [resolvedPartnerId]);
 
   // Load offline transactions on mount
   useEffect(() => {
@@ -157,9 +160,9 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
           // Save to Firestore
           const txRef = doc(db, 'transactions', tx.id);
           const txData: any = {
-            partnerUid: uid || null,
+            partnerUid: resolvedPartnerId || uid || null,
             partnerName: tx.partnerName || partner?.name || 'Bank Sampah Partner',
-            partnerId: partner?.id || null,
+            partnerId: resolvedPartnerId || null,
             institutionId: partner?.institutionId || null,
             userUid,
             userToken: tx.userToken,
@@ -237,10 +240,10 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
 
       localStorage.setItem('pending_offline_txs', JSON.stringify(remainingList));
       setOfflineTxsList(remainingList);
-      alert(`Sinkronisasi selesai! ${successCount} dari ${list.length} transaksi offline berhasil diunggah.`);
+      feedback.toast.success(`Sinkronisasi selesai! ${successCount} dari ${list.length} transaksi offline berhasil diunggah.`);
     } catch (e: any) {
       console.error(e);
-      alert('Gagal menyinkronkan transaksi: ' + e.message);
+      feedback.toast.error('Gagal menyinkronkan transaksi: ' + e.message);
     } finally {
       setSyncing(false);
     }
@@ -350,7 +353,7 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
       });
     } catch (err) {
       console.error(err);
-      alert('Gagal menyetujui transaksi: ' + (err as any).message);
+      feedback.toast.error('Gagal menyetujui transaksi: ' + (err as any).message);
     } finally {
       setApprovingTxId(null);
     }
@@ -367,10 +370,21 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
       const usersRef = collection(db, 'users');
       const q = query(usersRef, where('qrToken', '==', tx.userToken));
       const querySnap = await getDocs(q);
+      let userUid = '';
+      let uData: any = null;
       if (!querySnap.empty) {
         const userDoc = querySnap.docs[0];
-        const userUid = userDoc.id;
-        const uData = userDoc.data();
+        userUid = userDoc.id;
+        uData = userDoc.data();
+      } else if (tx.userUid) {
+        const userDoc = await getDoc(doc(db, 'users', tx.userUid));
+        if (userDoc.exists()) {
+          userUid = userDoc.id;
+          uData = userDoc.data();
+        }
+      }
+
+      if (userUid && uData) {
         const categoryData = WASTE_CATEGORIES.find(c => c.id === tx.category);
         const depositItems = tx.items || [{ category: categoryData?.name || tx.category || 'campuran', weight: tx.weight || 0, points: 0 }];
         const finalWeight = tx.totalWeight || tx.weight || depositItems.reduce((sum: number, item: any) => sum + (Number(item.weight) || 0), 0);
@@ -401,10 +415,10 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
         });
       }
 
-      alert('Transaksi ditolak. User diberitahu.');
+      feedback.toast.info('Transaksi ditolak. User telah diberitahu.');
     } catch (err) {
       console.error(err);
-      alert('Gagal menolak transaksi: ' + (err as any).message);
+      feedback.toast.error('Gagal menolak transaksi: ' + (err as any).message);
     }
   };
 
@@ -660,13 +674,13 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
                           </div>
                           <div>
                             <p className="font-bold text-stone-800 text-sm capitalize">{tx.category} · {tx.weight} kg</p>
-                            {tx.userName && <p className="text-[9px] text-stone-400 mt-0.5">User: {tx.userName}</p>}
+                            {tx.userName && <p className="text-[10px] text-stone-400 mt-0.5">User: {tx.userName}</p>}
                             <p className={`text-[10px] ${isFlaggedOffline ? 'text-red-600' : 'text-amber-600'} font-bold uppercase tracking-wider mt-0.5`}>{isFlaggedOffline ? 'Flagged Offline' : 'Menunggu Koneksi'}</p>
                           </div>
                         </div>
                         <div className="text-right">
                           <p className="text-[10px] font-mono text-stone-400">Token: {tx.userToken}</p>
-                          <p className="text-[9px] text-stone-400 mt-1">{new Date(tx.createdAt).toLocaleTimeString()}</p>
+                          <p className="text-[10px] text-stone-400 mt-1">{new Date(tx.createdAt).toLocaleTimeString()}</p>
                         </div>
                       </div>
                     );
@@ -720,8 +734,8 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
                              ) : (
                                <p className="font-bold text-stone-800 text-sm capitalize truncate">{tx.category} · {tx.weight} kg</p>
                              )}
-                             {tx.userName && <p className="text-[9px] text-stone-400 mt-0.5 truncate">User: {tx.userName}</p>}
-                            <span className={`inline-block px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider border mt-1 ${
+                             {tx.userName && <p className="text-[10px] text-stone-400 mt-0.5 truncate">User: {tx.userName}</p>}
+                            <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border mt-1 ${
                               isApproved ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
                               isFlagged ? 'bg-red-50 text-red-700 border-red-100' :
                               'bg-stone-50 text-stone-600 border-stone-100'
@@ -732,7 +746,7 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
                         </div>
                         <div className="text-right">
                           <p className="text-[10px] font-mono text-stone-400">Token: {tx.userToken}</p>
-                          <p className="text-[9px] text-stone-400 mt-1">
+                          <p className="text-[10px] text-stone-400 mt-1">
                             {tx.createdAt ? new Date(tx.createdAt).toLocaleString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '-'}
                           </p>
                           {canConfirm && (
@@ -761,7 +775,8 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
       {/* Add Transaction Modal */}
       {showAddTx && (
         <PartnerTransactionSubmit
-          partnerUid={partnerId}
+          partnerId={resolvedPartnerId}
+          partnerUid={partner?.ownerUid || uid || resolvedPartnerId}
           onClose={() => setShowAddTx(false)}
           onDone={() => setShowAddTx(false)}
         />

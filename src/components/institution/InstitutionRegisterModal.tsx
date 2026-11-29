@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from 'motion/react';
 import { Building2, X, Eye, EyeOff, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { feedback } from '../ui/FeedbackProvider';
 
 interface InstitutionRegisterModalProps {
   onClose: () => void;
@@ -33,7 +34,7 @@ export const InstitutionRegisterModal: React.FC<InstitutionRegisterModalProps> =
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim() || !password.trim() || !address.trim()) {
-      alert('Mohon lengkapi Nama Institusi, Email, Password, dan Alamat!');
+      feedback.toast.warning('Mohon lengkapi Nama Institusi, Email, Password, dan Alamat!');
       return;
     }
 

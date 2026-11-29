@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'framer-motion';
+import { motion } from 'motion/react';
 import { Crown, Sparkles, Star, Leaf, Zap, ShieldCheck } from 'lucide-react';
 
 export type AvatarFrameType =
@@ -153,7 +153,7 @@ export const ProfileAvatarFrame: React.FC<ProfileAvatarFrameProps> = ({
 
           {/* Edit Hint Overlay on Hover */}
           {showEditHint && (
-            <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-[9px] font-black pointer-events-none">
+            <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-[10px] font-black pointer-events-none">
               <span>Ubah</span>
             </div>
           )}

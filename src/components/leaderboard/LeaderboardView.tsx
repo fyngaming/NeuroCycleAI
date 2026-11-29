@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   Trophy,
   ArrowLeft,
@@ -521,7 +521,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               </h2>
               <div className="flex items-center gap-2 mt-0.5">
                 <p className="text-[11px] text-stone-500 font-medium">Prestasi Pemilah Sampah Komunitas</p>
-                <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 shadow-2xs">
+                <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 shadow-2xs">
                   <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-ping" />
                   Live Sync
                 </span>
@@ -562,7 +562,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             >
               <Calendar size={14} />
               <span>Musim Minggu Ini</span>
-              <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold ml-1 ${
+              <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ml-1 ${
                 timeframe === 'weekly' ? 'bg-emerald-700/80 text-emerald-100' : 'bg-emerald-100 text-emerald-800'
               }`}>
                 Reset 7 Hari
@@ -623,7 +623,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               >
                 <Icon size={18} />
                 <span className="truncate">{tab.label}</span>
-                <span className={`text-[9px] font-medium truncate ${isActive ? 'text-emerald-100' : 'text-stone-400'}`}>
+                <span className={`text-[10px] font-medium truncate ${isActive ? 'text-emerald-100' : 'text-stone-400'}`}>
                   {tab.sub}
                 </span>
               </button>
@@ -718,7 +718,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               {/* Podium Bar */}
               <div className="w-full h-24 bg-gradient-to-t from-slate-200 via-slate-100 to-white rounded-t-2xl border-t-4 border-slate-300 flex flex-col items-center justify-center shadow-md mt-2 text-slate-700">
                 <span className="text-2xl font-black text-slate-600">2</span>
-                <span className="text-[9px] font-black text-slate-500 uppercase tracking-wider">Perak</span>
+                <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider">Perak</span>
               </div>
             </div>
 
@@ -817,7 +817,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               {/* Podium Bar */}
               <div className="w-full h-20 bg-gradient-to-t from-orange-200 via-orange-100 to-white rounded-t-2xl border-t-4 border-amber-500 flex flex-col items-center justify-center shadow-md mt-2 text-amber-900">
                 <span className="text-2xl font-black text-amber-800">3</span>
-                <span className="text-[9px] font-black text-amber-700 uppercase tracking-wider">Perunggu</span>
+                <span className="text-[10px] font-black text-amber-700 uppercase tracking-wider">Perunggu</span>
               </div>
             </div>
 
@@ -861,7 +861,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                             {entry.displayName}
                           </p>
                           {entry.isCurrentUser && (
-                            <span className="text-[9px] font-black bg-emerald-600 text-white px-1.5 py-0.2 rounded-full">
+                            <span className="text-[10px] font-black bg-emerald-600 text-white px-1.5 py-0.2 rounded-full">
                               Anda
                             </span>
                           )}

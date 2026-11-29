@@ -3,6 +3,7 @@ import { collection, query, where, getDocs, doc, setDoc } from 'firebase/firesto
 import { db } from '../lib/firebase';
 import { normalizePhotoUrl } from '../lib/photoUrl';
 import { logError } from '../lib/errorLogger';
+import { feedback } from './ui/FeedbackProvider';
 
 const uploadToImgBB = async (file: File): Promise<string> => {
   const apiKey = import.meta.env.VITE_IMGBB_API_KEY;
@@ -59,9 +60,18 @@ const UserDepositSubmit = ({ onClose, currentUserQr, userUid, userData }: { onCl
   }, []);
 
   const submit = async () => {
-    if (!currentUserQr) return alert('QR user tidak tersedia. Buka halaman My QR terlebih dahulu.');
-    if (!photo) return alert('Mohon unggah foto verifikasi.');
-    if (weight <= 0) return alert('Berat harus > 0');
+    if (!currentUserQr) {
+      feedback.toast.warning('QR user tidak tersedia. Buka halaman My QR terlebih dahulu.');
+      return;
+    }
+    if (!photo) {
+      feedback.toast.warning('Mohon unggah foto verifikasi.');
+      return;
+    }
+    if (weight <= 0) {
+      feedback.toast.warning('Berat harus lebih besar dari 0.');
+      return;
+    }
 
     setSubmitting(true);
     setSuccessInfo(null);
@@ -216,7 +226,7 @@ const UserDepositSubmit = ({ onClose, currentUserQr, userUid, userData }: { onCl
         stack: e instanceof Error ? e.stack : undefined,
         metadata: { category, weight, photo: photo?.name }
       });
-      alert('Gagal mengirim pengajuan: ' + e.message);
+      feedback.toast.error('Gagal mengirim pengajuan: ' + e.message);
     } finally {
       setSubmitting(false);
     }

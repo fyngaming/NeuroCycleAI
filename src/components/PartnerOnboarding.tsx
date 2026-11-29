@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { collection, query, where, onSnapshot, doc, setDoc, getDocs, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { Loader2, AlertCircle, CheckCircle, XCircle, Search, Building2 } from 'lucide-react';
+import { feedback } from './ui/FeedbackProvider';
 
 const PartnerOnboarding = ({ uid, onClose }: { uid?: string; onClose: () => void }) => {
   const [name, setName] = useState('');
@@ -60,7 +61,7 @@ const PartnerOnboarding = ({ uid, onClose }: { uid?: string; onClose: () => void
 
   const verifyInstitutionCode = async () => {
     if (!institutionCodeInput.trim()) {
-      alert('Masukkan kode institusi terlebih dahulu!');
+      feedback.toast.warning('Masukkan kode institusi terlebih dahulu!');
       return;
     }
     setVerifyingCode(true);
@@ -68,16 +69,16 @@ const PartnerOnboarding = ({ uid, onClose }: { uid?: string; onClose: () => void
       const q = query(collection(db, 'institutions'), where('code', '==', institutionCodeInput.trim().toUpperCase()));
       const snap = await getDocs(q);
       if (snap.empty) {
-        alert('Kode institusi tidak ditemukan!');
+        feedback.toast.error('Kode institusi tidak ditemukan!');
         setInstitutionId('');
         return;
       }
       const instDoc = snap.docs[0];
       setInstitutionId(instDoc.id);
       setInstSearch('');
-      alert(`Institusi ditemukan: ${instDoc.data().name}`);
+      feedback.toast.success(`Institusi ditemukan: ${instDoc.data().name}`);
     } catch (e: any) {
-      alert('Gagal verifikasi kode: ' + (e.message || 'Unknown'));
+      feedback.toast.error('Gagal verifikasi kode: ' + (e.message || 'Unknown'));
     } finally {
       setVerifyingCode(false);
     }
@@ -86,15 +87,15 @@ const PartnerOnboarding = ({ uid, onClose }: { uid?: string; onClose: () => void
   const submit = async () => {
     setErrorMsg('');
     if (!name || !email || !phone || !address) {
-      alert('Mohon lengkapi semua field utama (Nama, Email, Telepon, Alamat)');
+      feedback.toast.warning('Mohon lengkapi semua field utama (Nama, Email, Telepon, Alamat).');
       return;
     }
     if (!institutionId) {
-      alert('Mohon pilih institusi');
+      feedback.toast.warning('Mohon pilih institusi.');
       return;
     }
     if (!password) {
-      alert('Mohon buat password untuk akun partner');
+      feedback.toast.warning('Mohon buat password untuk akun partner.');
       return;
     }
 
@@ -138,12 +139,12 @@ const PartnerOnboarding = ({ uid, onClose }: { uid?: string; onClose: () => void
       });
       await Promise.all(promises);
       
-      alert('✅ Permohonan pendaftaran partner berhasil dikirim! Silakan tunggu verifikasi admin.');
+      feedback.toast.success('Permohonan pendaftaran partner berhasil dikirim! Silakan tunggu verifikasi admin.');
       setIsReapplying(false);
       onClose();
     } catch (e: any) {
       console.error('Error during partner registration:', e);
-      alert('Gagal mendaftar: ' + (e.message || 'Unknown error'));
+      feedback.toast.error('Gagal mendaftar: ' + (e.message || 'Unknown error'));
     } finally {
       setSubmitting(false);
     }

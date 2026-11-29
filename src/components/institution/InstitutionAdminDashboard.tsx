@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Loader2, Ban, Plus, X, CheckCircle2 } from 'lucide-react';
+import { Loader2, Ban, Plus, X, CheckCircle2, Printer } from 'lucide-react';
 import { auth, db } from '../../lib/firebase';
 import { normalizePhotoUrl } from '../../lib/photoUrl';
+import { feedback } from '../ui/FeedbackProvider';
 import {
   doc,
   getDoc,
@@ -174,12 +175,12 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
 
   const handleAddPartner = async () => {
     if (!newPartner.name.trim() || !newPartner.email.trim()) {
-      alert('Nama dan email partner harus diisi!');
+      feedback.toast.warning('Nama dan email partner harus diisi!');
       return;
     }
     try {
       if (!institutionId) {
-        alert('Institusi belum terdeteksi. Hubungi Super Admin untuk mengatur institusi Anda.');
+        feedback.toast.warning('Institusi belum terdeteksi. Hubungi Super Admin untuk mengatur institusi Anda.');
         return;
       }
       const partnerRef = doc(collection(db, 'partners'));
@@ -194,18 +195,18 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
         status: 'pending',
         createdAt: new Date().toISOString(),
       });
-      alert('Partner berhasil ditambahkan dan menunggu persetujuan!');
+      feedback.toast.success('Partner berhasil ditambahkan dan menunggu persetujuan!');
       setShowAddPartnerForm(false);
       setNewPartner({ name: '', email: '', phone: '', address: '', notes: '' });
     } catch (e) {
       console.error('Gagal menambah partner:', e);
-      alert('Gagal menambah partner');
+      feedback.toast.error('Gagal menambah partner.');
     }
   };
 
   const handleAssignUserToPartner = async (userId: string) => {
     if (!selectedPartnerId) {
-      alert('Pilih partner terlebih dahulu!');
+      feedback.toast.warning('Pilih partner terlebih dahulu!');
       return;
     }
     try {
@@ -213,7 +214,7 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
       const partnerRef = doc(db, 'partners', selectedPartnerId);
       const partnerSnap = await getDoc(partnerRef);
       if (!partnerSnap.exists()) {
-        alert('Partner tidak ditemukan!');
+        feedback.toast.error('Partner tidak ditemukan!');
         return;
       }
       const partnerData = partnerSnap.data();
@@ -221,12 +222,12 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
         partnerId: selectedPartnerId,
         partnerName: partnerData.name || '',
       });
-      alert('User berhasil di-assign ke partner!');
+      feedback.toast.success('User berhasil di-assign ke partner!');
       setAssigningUser(null);
       setSelectedPartnerId('');
     } catch (e) {
       console.error('Gagal assign user:', e);
-      alert('Gagal assign user ke partner');
+      feedback.toast.error('Gagal assign user ke partner.');
     }
   };
 
@@ -234,15 +235,23 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
     try {
       const partnerRef = doc(db, 'partners', partnerId);
       await updateDoc(partnerRef, { status: 'approved', approvedAt: new Date().toISOString() });
-      alert('Partner berhasil disetujui!');
+      feedback.toast.success('Partner berhasil disetujui!');
     } catch (e) {
       console.error('Gagal approve partner:', e);
-      alert('Gagal menyetujui partner');
+      feedback.toast.error('Gagal menyetujui partner.');
     }
   };
 
   const handleInstitutionRejectPartner = async (partnerId: string, partnerEmail: string, partnerName: string) => {
-    const reason = prompt('Masukkan alasan penolakan:') || 'Tidak memenuhi kriteria';
+    const reasonInput = await feedback.prompt({
+      title: `Tolak Partner "${partnerName}"`,
+      message: 'Masukkan alasan penolakan yang akan dikirim ke notifikasi partner.',
+      placeholder: 'Contoh: Dokumen mitra belum lengkap',
+      defaultValue: 'Tidak memenuhi kriteria',
+      confirmLabel: 'Tolak Partner',
+    });
+    if (reasonInput === null) return;
+    const reason = reasonInput || 'Tidak memenuhi kriteria';
     try {
       const partnerRef = doc(db, 'partners', partnerId);
       await updateDoc(partnerRef, { status: 'rejected', rejectionReason: reason });
@@ -264,10 +273,10 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
         await updateDoc(doc(db, 'users', userDoc.id), { notifications: updatedNotifications });
       }
 
-      alert('Partner berhasil ditolak.');
+      feedback.toast.info('Partner berhasil ditolak.');
     } catch (e) {
       console.error('Gagal reject partner:', e);
-      alert('Gagal menolak partner');
+      feedback.toast.error('Gagal menolak partner.');
     }
   };
 
@@ -276,9 +285,13 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
     const newStatus = isCurrentlyActive ? 'suspended' : 'approved';
     const actionLabel = isCurrentlyActive ? 'menonaktifkan (suspend)' : 'mengaktifkan kembali';
 
-    if (!window.confirm(`Apakah Anda yakin ingin ${actionLabel} partner "${partnerName}"?`)) {
-      return;
-    }
+    const ok = await feedback.confirm({
+      title: isCurrentlyActive ? 'Nonaktifkan Partner' : 'Aktifkan Partner',
+      message: `Apakah Anda yakin ingin ${actionLabel} partner "${partnerName}"?`,
+      confirmLabel: isCurrentlyActive ? 'Nonaktifkan' : 'Aktifkan',
+      tone: isCurrentlyActive ? 'danger' : 'emerald',
+    });
+    if (!ok) return;
 
     try {
       await updateDoc(doc(db, 'partners', partnerId), {
@@ -288,10 +301,10 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
         suspendedBy: newStatus === 'suspended' ? (institution?.name || 'Admin Institusi') : null,
         updatedAt: new Date().toISOString(),
       });
-      alert(`Partner "${partnerName}" berhasil ${isCurrentlyActive ? 'dinonaktifkan (disuspend)' : 'diaktifkan kembali'}!`);
+      feedback.toast.success(`Partner "${partnerName}" berhasil ${isCurrentlyActive ? 'dinonaktifkan (disuspend)' : 'diaktifkan kembali'}!`);
     } catch (err) {
       console.error('Error toggling partner status:', err);
-      alert('Gagal memperbarui status partner');
+      feedback.toast.error('Gagal memperbarui status partner.');
     }
   };
 
@@ -351,8 +364,32 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-stone-50 flex items-center justify-center">
-        <Loader2 className="animate-spin text-blue-600" size={48} />
+      <div className="min-h-screen bg-stone-50">
+        <div className="bg-stone-900 px-6 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 bg-stone-800 rounded-xl animate-pulse" />
+            <div className="space-y-2">
+              <div className="h-4 w-44 bg-stone-800 rounded animate-pulse" />
+              <div className="h-3 w-28 bg-stone-800 rounded animate-pulse" />
+            </div>
+          </div>
+          <div className="h-8 w-20 bg-stone-800 rounded-xl animate-pulse" />
+        </div>
+        <div className="p-6 space-y-6">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="bg-white p-4 rounded-2xl border border-stone-100 space-y-2">
+                <div className="h-3 w-20 skeleton-shimmer" />
+                <div className="h-7 w-14 skeleton-shimmer" />
+              </div>
+            ))}
+          </div>
+          <div className="bg-white rounded-3xl border border-stone-100 p-6 space-y-3">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-12 w-full skeleton-shimmer" />
+            ))}
+          </div>
+        </div>
       </div>
     );
   }
@@ -387,7 +424,7 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
 
   return (
     <div className="min-h-screen bg-stone-50">
-      <div className="bg-stone-900 text-white px-6 py-4 flex items-center justify-between">
+      <div className="bg-stone-900 text-white px-6 py-4 flex items-center justify-between print:hidden">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 flex items-center justify-center shrink-0">
             <img src="/logo_NeuroCycle.png" alt="NeuroCycle Logo" className="w-full h-full object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.55)]" />
@@ -400,7 +437,17 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
             )}
           </div>
         </div>
-        <button onClick={onLogout} className="px-4 py-2 bg-red-600 rounded-xl text-xs font-bold hover:bg-red-700 transition-colors">Logout</button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="px-3.5 py-2 bg-stone-800 hover:bg-stone-700 text-stone-100 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Printer size={14} />
+            <span>Cetak / PDF</span>
+          </button>
+          <button onClick={onLogout} className="px-4 py-2 bg-red-600 rounded-xl text-xs font-bold hover:bg-red-700 transition-colors cursor-pointer">Logout</button>
+        </div>
       </div>
 
       <div className="p-6">
@@ -423,7 +470,7 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
           </div>
         </div>
 
-        <div className="flex gap-2 mb-6 overflow-x-auto pb-2">
+        <div className="flex gap-2 mb-6 overflow-x-auto pb-2 print:hidden">
           {[
             { id: 'partners', label: 'Partners' },
             { id: 'pending_partners', label: 'Persetujuan Partner' },
@@ -434,7 +481,7 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
               className={`px-4 py-2 rounded-xl text-xs font-black whitespace-nowrap ${activeTab === tab.id ? 'bg-stone-900 text-white' : 'bg-white text-stone-600 border border-stone-200'}`}>
               {tab.label}
               {tab.id === 'pending_partners' && partners.filter((p: any) => p.status === 'pending' && p.institutionId === institutionId).length > 0 && (
-                <span className="ml-1.5 bg-amber-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full">
+                <span className="ml-1.5 bg-amber-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full">
                   {partners.filter((p: any) => p.status === 'pending' && p.institutionId === institutionId).length}
                 </span>
               )}
@@ -468,7 +515,7 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
                       <td className="px-6 py-4 text-xs text-stone-500">{p.phone || '-'}</td>
                       <td className="px-6 py-4 text-xs text-stone-500 max-w-xs truncate">{p.address || '-'}</td>
                       <td className="px-6 py-4">
-                        <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase border ${
+                        <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border ${
                           p.status === 'pending' ? 'bg-amber-100 text-amber-700 border-amber-200' : 'bg-stone-100 text-stone-700 border-stone-200'
                         }`}>{p.status}</span>
                       </td>
@@ -534,7 +581,7 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
                           {p.email && <p className="text-xs text-stone-400 mt-0.5">{p.email}</p>}
                         </td>
                         <td className="px-6 py-4">
-                          <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase border ${
+                          <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border ${
                             isApproved ? 'bg-emerald-100 text-emerald-700 border-emerald-200' :
                             isSuspended ? 'bg-rose-100 text-rose-700 border-rose-200' :
                             p.status === 'pending' ? 'bg-amber-100 text-amber-700 border-amber-200' :
@@ -685,7 +732,7 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
                             className="inline-block relative group"
                           >
                             <img src={normalizePhotoUrl(row.photoUrl)} alt="Bukti" className="w-10 h-10 object-cover rounded-lg border border-stone-200 hover:border-blue-400 transition-all" />
-                            <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 text-[8px] font-black uppercase tracking-widest text-blue-500 opacity-0 group-hover:opacity-100 transition-opacity">Lihat</span>
+                            <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 text-[10px] font-black uppercase tracking-widest text-blue-500 opacity-0 group-hover:opacity-100 transition-opacity">Lihat</span>
                           </button>
                         ) : (
                           <div className="w-10 h-10 bg-stone-100 rounded-lg flex items-center justify-center border border-stone-200">
@@ -694,7 +741,7 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
                         )}
                       </td>
                       <td className="px-6 py-4">
-                        <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase border ${
+                        <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border ${
                           row.status === 'approved' ? 'bg-emerald-100 text-emerald-700 border-emerald-200' :
                           row.status === 'pending' ? 'bg-amber-100 text-amber-700 border-amber-200' :
                           row.status === 'rejected' ? 'bg-red-100 text-red-700 border-red-200' :
@@ -912,7 +959,7 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
 
                     {/* Status */}
                     <div>
-                      <span className={`inline-block px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border ${
+                      <span className={`inline-block px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border ${
                         tx.status === 'approved'         ? 'bg-emerald-100 text-emerald-700 border-emerald-200' :
                         tx.status === 'pending'          ? 'bg-amber-100 text-amber-700 border-amber-200' :
                         tx.status === 'rejected'         ? 'bg-red-100 text-red-700 border-red-200' :
@@ -983,7 +1030,7 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
                   <h3 className="font-bold text-stone-800">{selectedPhotoPreview.user}</h3>
                   <p className="text-xs text-stone-400">{selectedPhotoPreview.title}{selectedPhotoPreview.date ? ` · ${selectedPhotoPreview.date}` : ''}</p>
                 </div>
-                <button onClick={() => setSelectedPhotoPreview(null)} className="p-2 bg-stone-100 rounded-xl text-stone-500 hover:bg-stone-200 transition-colors">
+                <button onClick={() => setSelectedPhotoPreview(null)} aria-label="Tutup preview foto" className="p-2 bg-stone-100 rounded-xl text-stone-500 hover:bg-stone-200 transition-colors cursor-pointer">
                   <X size={18} />
                 </button>
               </div>
@@ -994,6 +1041,40 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
           </div>
         )}
       </AnimatePresence>
+
+      {/* Print-Only Ledger Transaksi Audit Institusi */}
+      <div className="hidden print:block mt-6 bg-white p-4">
+        <div className="border-b border-stone-300 pb-3 mb-4">
+          <h2 className="text-lg font-bold text-stone-900">Laporan Audit Transaksi Institusi — {institution?.name || 'NeuroCycle'}</h2>
+          <p className="text-xs text-stone-600">
+            Dicetak pada {new Date().toLocaleString('id-ID')} · Total Partner: {partners.length} · Total Transaksi Berfoto: {transactions.length}
+          </p>
+        </div>
+        <table className="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr className="border-b border-stone-300 bg-stone-100">
+              <th className="py-2 px-2 font-bold">Tanggal</th>
+              <th className="py-2 px-2 font-bold">Nasabah</th>
+              <th className="py-2 px-2 font-bold">Mitra Bank Sampah</th>
+              <th className="py-2 px-2 font-bold">Berat (kg)</th>
+              <th className="py-2 px-2 font-bold">Poin (NP)</th>
+              <th className="py-2 px-2 font-bold">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {transactions.slice(0, 100).map((tx: any) => (
+              <tr key={tx.id} className="border-b border-stone-200 print-avoid-break">
+                <td className="py-1.5 px-2">{tx.createdAt ? new Date(tx.createdAt).toLocaleDateString('id-ID') : '-'}</td>
+                <td className="py-1.5 px-2">{tx.userName || tx.userEmail || tx.userToken || '-'}</td>
+                <td className="py-1.5 px-2">{tx.partnerName || '-'}</td>
+                <td className="py-1.5 px-2">{Number(tx.totalWeight || tx.weight || 0).toFixed(1)}</td>
+                <td className="py-1.5 px-2">{(tx.totalPoints || 0).toLocaleString('id-ID')}</td>
+                <td className="py-1.5 px-2 uppercase">{tx.status || '-'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 };

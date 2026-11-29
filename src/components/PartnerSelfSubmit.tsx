@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { collection, query, where, getDocs, setDoc, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { Loader2 } from 'lucide-react';
+import { feedback } from './ui/FeedbackProvider';
 
 const PartnerSelfSubmit = ({ onClose, onSuccess }: { onClose: () => void, onSuccess: () => void }) => {
   const [name, setName] = useState('');
@@ -34,7 +35,7 @@ const PartnerSelfSubmit = ({ onClose, onSuccess }: { onClose: () => void, onSucc
 
   const submit = async () => {
     if (!name || !email || !phone || !address || !password || !institutionId) {
-      alert('Mohon lengkapi semua field');
+      feedback.toast.warning('Mohon lengkapi semua field.');
       return;
     }
 
@@ -43,7 +44,7 @@ const PartnerSelfSubmit = ({ onClose, onSuccess }: { onClose: () => void, onSucc
       const q = query(collection(db, 'partners'), where('email', '==', email));
       const existing = await getDocs(q);
       if (!existing.empty) {
-        alert('Email sudah terdaftar sebagai partner!');
+        feedback.toast.error('Email sudah terdaftar sebagai partner!');
         setSubmitting(false);
         return;
       }
@@ -80,12 +81,12 @@ const PartnerSelfSubmit = ({ onClose, onSuccess }: { onClose: () => void, onSucc
       });
       await Promise.all(promises);
 
-      alert('✅ Permohonan pendaftaran partner berhasil dikirim! Silakan tunggu verifikasi admin institusi.');
+      feedback.toast.success('Permohonan pendaftaran partner berhasil dikirim! Silakan tunggu verifikasi admin institusi.');
       onSuccess();
       onClose();
     } catch (e: any) {
       console.error('Error during partner self-submit:', e);
-      alert('Gagal mendaftar: ' + (e.message || 'Unknown error'));
+      feedback.toast.error('Gagal mendaftar: ' + (e.message || 'Unknown error'));
     } finally {
       setSubmitting(false);
     }

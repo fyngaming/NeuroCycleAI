@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence, Variants } from 'framer-motion';
+import { motion, AnimatePresence, Variants } from 'motion/react';
 import {
   Sparkles,
   Recycle,
@@ -373,13 +373,13 @@ export const HomeInfoBanner: React.FC<HomeInfoBannerProps> = ({
                 {/* Top Badge & Counter */}
                 <div className="flex items-center justify-between gap-2">
                   <span
-                    className={`inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider ${currentSlide.badgeColor} ${currentSlide.badgeBg} border ${currentSlide.badgeBorder} px-2.5 py-0.5 rounded-full shadow-xs truncate max-w-[80%]`}
+                    className={`inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider ${currentSlide.badgeColor} ${currentSlide.badgeBg} border ${currentSlide.badgeBorder} px-2.5 py-0.5 rounded-full shadow-xs truncate max-w-[80%]`}
                   >
                     <Sparkles size={11} className="shrink-0 animate-pulse" />
                     <span className="truncate">{currentSlide.badge}</span>
                   </span>
 
-                  <span className="text-[9px] text-white/70 font-mono font-bold bg-white/10 px-2 py-0.5 rounded-full shrink-0">
+                  <span className="text-[10px] text-white/70 font-mono font-bold bg-white/10 px-2 py-0.5 rounded-full shrink-0">
                     {currentIndex + 1}/{slides.length}
                   </span>
                 </div>

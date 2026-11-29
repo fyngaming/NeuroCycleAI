@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from 'motion/react';
 import { X, Camera, Check, Sparkles, User, AtSign, Crown, Leaf, Zap, Shield, Image as ImageIcon } from 'lucide-react';
 import { ProfileAvatarFrame, AvatarFrameType } from './ProfileAvatarFrame';
+import { feedback } from '../ui/FeedbackProvider';
 import type { UserData } from '../../types';
 import { doc, setDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
@@ -48,7 +49,7 @@ export const ProfileEditModal: React.FC<ProfileEditModalProps> = ({
     if (!file) return;
 
     if (file.size > 2 * 1024 * 1024) {
-      alert('Ukuran foto terlalu besar. Maksimal 2MB.');
+      feedback.toast.warning('Ukuran foto terlalu besar. Maksimal 2MB.');
       return;
     }
 
@@ -215,7 +216,7 @@ export const ProfileEditModal: React.FC<ProfileEditModalProps> = ({
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-black text-stone-900 truncate">{f.name}</p>
-                        <p className="text-[9px] text-stone-500 truncate">{f.desc}</p>
+                        <p className="text-[10px] text-stone-500 truncate">{f.desc}</p>
                       </div>
                       {isSelected && (
                         <div className="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, Suspense, lazy } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Camera,
@@ -95,25 +95,12 @@ import { detectWasteWithONNX, isONNXModelAvailable } from './services/wasteDetec
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { logError } from './lib/errorLogger';
 import { EDUCATIONAL_ARTICLES } from './constants';
-import { MapContainer } from './components/MapContainer';
-import { DailyMissions } from './components/DailyMissions';
-import UserQR from './components/UserQR';
-import PartnerOnboarding from './components/PartnerOnboarding';
-import PartnerSelfSubmit from './components/PartnerSelfSubmit';
-import InstitutionRegisterModal from './components/institution/InstitutionRegisterModal';
-import PartnerDashboard from './components/PartnerDashboard';
-import PartnerTransactionSubmit from './components/PartnerTransactionSubmit';
-import UserDepositSubmit from './components/UserDepositSubmit';
+import { feedback } from './components/ui/FeedbackProvider';
+import { QrCountdownBar } from './components/ui/QrCountdownBar';
+import { formatQrPayload, useLiveQrToken } from './lib/qrToken';
 import { syncMissionStatuses } from './services/missionService';
 import type { Mission, MissionProgress, QuizQuestion } from './types';
-import RewardManagement from './components/RewardManagement';
-import QuizScreen from './components/QuizScreen';
-import SuperAdminDashboard from './components/superAdmin/SuperAdminDashboard';
-import InstitutionAdminDashboard from './components/institution/InstitutionAdminDashboard';
-import LeaderboardView from './components/leaderboard/LeaderboardView';
-import AchievementModal from './components/leaderboard/AchievementModal';
 import { BadgeMedal } from './components/leaderboard/BadgeMedal';
-import LeaderboardRewardSettings from './components/admin/LeaderboardRewardSettings';
 import UserProfileHeader from './components/profile/UserProfileHeader';
 import ActiveAchievementsCard from './components/profile/ActiveAchievementsCard';
 import { isBadgeActive } from './components/profile/badgeExpiryUtils';
@@ -122,6 +109,32 @@ import DesktopSidebar from './components/navigation/DesktopSidebar';
 import HomeInfoBanner from './components/home/HomeInfoBanner';
 import AppFooter from './components/navigation/AppFooter';
 import type { UserBadge } from './types';
+
+const MapContainer = lazy(() => import('./components/MapContainer').then((m) => ({ default: m.MapContainer })));
+const DailyMissions = lazy(() => import('./components/DailyMissions').then((m) => ({ default: m.DailyMissions })));
+const UserQR = lazy(() => import('./components/UserQR'));
+const PartnerOnboarding = lazy(() => import('./components/PartnerOnboarding'));
+const PartnerSelfSubmit = lazy(() => import('./components/PartnerSelfSubmit'));
+const InstitutionRegisterModal = lazy(() => import('./components/institution/InstitutionRegisterModal'));
+const PartnerDashboard = lazy(() => import('./components/PartnerDashboard'));
+const PartnerTransactionSubmit = lazy(() => import('./components/PartnerTransactionSubmit'));
+const UserDepositSubmit = lazy(() => import('./components/UserDepositSubmit'));
+const RewardManagement = lazy(() => import('./components/RewardManagement'));
+const QuizScreen = lazy(() => import('./components/QuizScreen'));
+const InstitutionAdminDashboard = lazy(() => import('./components/institution/InstitutionAdminDashboard'));
+const LeaderboardView = lazy(() => import('./components/leaderboard/LeaderboardView'));
+const AchievementModal = lazy(() => import('./components/leaderboard/AchievementModal'));
+const LeaderboardRewardSettings = lazy(() => import('./components/admin/LeaderboardRewardSettings'));
+
+const LazyFallback = () => (
+  <div className="min-h-[240px] flex items-center justify-center p-8">
+    <div className="w-full max-w-md space-y-3">
+      <div className="h-6 w-40 skeleton-shimmer mx-auto" />
+      <div className="h-24 w-full skeleton-shimmer" />
+      <div className="h-24 w-full skeleton-shimmer" />
+    </div>
+  </div>
+);
 
 // --- Type Definitions ---
 type AppState =
@@ -327,9 +340,18 @@ const RedemptionCenter = ({ points, onBack, onClaim }: { points: number, onBack:
         </div>
 
         {loading ? (
-          <div className="text-center py-20">
-            <div className="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-            <p className="text-stone-400 font-bold uppercase tracking-widest text-[10px]">Memuat daftar hadiah...</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="bg-white p-5 rounded-4xl border border-stone-100 flex items-center gap-4">
+                <div className="w-14 h-14 skeleton-shimmer shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3 w-20 skeleton-shimmer" />
+                  <div className="h-4 w-3/4 skeleton-shimmer" />
+                  <div className="h-3 w-24 skeleton-shimmer" />
+                </div>
+                <div className="h-10 w-20 skeleton-shimmer shrink-0" />
+              </div>
+            ))}
           </div>
         ) : offers.length === 0 ? (
           <div className="text-center py-16 bg-white rounded-[40px] border border-stone-100 p-8 shadow-sm">
@@ -522,6 +544,7 @@ const EducationList = ({ onBack, onSelectArticle, isDesktop = false }: {
         </div>
         <button
           onClick={onBack}
+          aria-label="Kembali"
           className="w-10 h-10 rounded-2xl bg-white hover:bg-stone-100 text-stone-700 flex items-center justify-center shadow-xs border border-stone-200 transition-all cursor-pointer active:scale-95 shrink-0"
           title="Kembali"
         >
@@ -542,7 +565,8 @@ const EducationList = ({ onBack, onSelectArticle, isDesktop = false }: {
         {searchQuery && (
           <button
             onClick={() => setSearchQuery('')}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 p-0.5"
+            aria-label="Hapus pencarian artikel"
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 p-0.5 cursor-pointer"
           >
             <X size={14} />
           </button>
@@ -550,9 +574,20 @@ const EducationList = ({ onBack, onSelectArticle, isDesktop = false }: {
       </div>
 
       {loadingArticles ? (
-        <div className="flex flex-col items-center justify-center py-20 gap-3">
-          <Loader2 className="animate-spin text-emerald-500" size={36} />
-          <p className="text-xs text-stone-400 font-medium">Memuat artikel edukasi...</p>
+        <div className={isDesktop ? "grid grid-cols-1 md:grid-cols-2 gap-5" : "flex flex-col gap-3.5"}>
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="bg-white rounded-3xl border border-stone-200/80 p-5 space-y-3">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 skeleton-shimmer shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3 w-24 skeleton-shimmer" />
+                  <div className="h-4 w-2/3 skeleton-shimmer" />
+                </div>
+              </div>
+              <div className="h-3 w-full skeleton-shimmer" />
+              <div className="h-3 w-4/5 skeleton-shimmer" />
+            </div>
+          ))}
         </div>
       ) : displayArticles.length === 0 ? (
         <div className="text-center py-16 bg-white rounded-3xl border border-dashed border-stone-200 p-6">
@@ -974,12 +1009,12 @@ const UserDashboard = ({
             </div>
             <button
               onClick={onPointsClick}
-              className="text-[9px] sm:text-[10px] font-black text-amber-700 bg-amber-50 hover:bg-amber-100 px-2 py-1 rounded-xl transition-colors cursor-pointer"
+              className="text-[10px] font-black text-amber-700 bg-amber-50 hover:bg-amber-100 px-2 py-1 rounded-xl transition-colors cursor-pointer"
             >
               Tukar →
             </button>
           </div>
-          <p className="text-[9px] sm:text-[10px] font-black text-stone-400 uppercase tracking-wider truncate">Saldo NeuroPoints</p>
+          <p className="text-[10px] font-black text-stone-400 uppercase tracking-wider truncate">Saldo NeuroPoints</p>
           <h4 className="text-xl sm:text-2xl font-display font-black text-stone-900 mt-0.5 truncate">
             {(userData.points || 0).toLocaleString('id-ID')}
             <span className="text-xs text-amber-600 ml-1 font-bold">NP</span>
@@ -992,13 +1027,13 @@ const UserDashboard = ({
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-emerald-100/80 text-emerald-600 flex items-center justify-center">
               <Camera size={18} />
             </div>
-            <span className="text-[9px] sm:text-[10px] font-bold text-stone-400">Total</span>
+            <span className="text-[10px] font-bold text-stone-400">Total</span>
           </div>
-          <p className="text-[9px] sm:text-[10px] font-black text-stone-400 uppercase tracking-wider truncate">Total Aktivitas</p>
+          <p className="text-[10px] font-black text-stone-400 uppercase tracking-wider truncate">Total Aktivitas</p>
           <h4 className="text-xl sm:text-2xl font-display font-black text-stone-900 mt-0.5">
             {userData.scans + (userData.depositHistory?.length || 0)}
           </h4>
-          <p className="text-[9px] sm:text-[10px] text-stone-400 font-medium mt-1 truncate">
+          <p className="text-[10px] text-stone-400 font-medium mt-1 truncate">
             {userData.scans} scan • {userData.depositHistory?.length || 0} setor
           </p>
         </div>
@@ -1009,14 +1044,14 @@ const UserDashboard = ({
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-orange-100/80 text-orange-600 flex items-center justify-center">
               <Flame size={18} className="animate-pulse" />
             </div>
-            <span className="text-[9px] sm:text-[10px] font-black text-orange-700 bg-orange-50 px-2 py-0.5 rounded-xl">Aktif</span>
+            <span className="text-[10px] font-black text-orange-700 bg-orange-50 px-2 py-0.5 rounded-xl">Aktif</span>
           </div>
-          <p className="text-[9px] sm:text-[10px] font-black text-stone-400 uppercase tracking-wider truncate">NeuroStreak</p>
+          <p className="text-[10px] font-black text-stone-400 uppercase tracking-wider truncate">NeuroStreak</p>
           <h4 className="text-xl sm:text-2xl font-display font-black text-stone-900 mt-0.5">
             {userData.streak || 1}
             <span className="text-xs text-orange-600 ml-1 font-bold">Hari</span>
           </h4>
-          <p className="text-[9px] sm:text-[10px] text-stone-400 font-medium mt-1 truncate">
+          <p className="text-[10px] text-stone-400 font-medium mt-1 truncate">
             Konsistensi pilah
           </p>
         </div>
@@ -1029,17 +1064,17 @@ const UserDashboard = ({
             </div>
             <button
               onClick={onOpenAchievements}
-              className="text-[9px] sm:text-[10px] font-black text-yellow-800 bg-yellow-50 hover:bg-yellow-100 px-2 py-1 rounded-xl transition-colors cursor-pointer"
+              className="text-[10px] font-black text-yellow-800 bg-yellow-50 hover:bg-yellow-100 px-2 py-1 rounded-xl transition-colors cursor-pointer"
             >
               Rak →
             </button>
           </div>
-          <p className="text-[9px] sm:text-[10px] font-black text-stone-400 uppercase tracking-wider truncate">Medali Kehormatan</p>
+          <p className="text-[10px] font-black text-stone-400 uppercase tracking-wider truncate">Medali Kehormatan</p>
           <h4 className="text-xl sm:text-2xl font-display font-black text-stone-900 mt-0.5">
             {uniqueActiveBadgesCount}
             <span className="text-xs text-yellow-700 ml-1 font-bold">Aktif</span>
           </h4>
-          <p className="text-[9px] sm:text-[10px] text-stone-400 font-medium mt-1 truncate">
+          <p className="text-[10px] text-stone-400 font-medium mt-1 truncate">
             Masa aktif 1 minggu
           </p>
         </div>
@@ -1164,7 +1199,7 @@ const UserDashboard = ({
                           <h4 className="font-bold text-stone-800 text-sm truncate group-hover:text-emerald-700 transition-colors">
                             {item.name}
                           </h4>
-                          <span className={`text-[8px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${visual.badgeBg}`}>
+                          <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${visual.badgeBg}`}>
                             {item.category || visual.label}
                           </span>
                         </div>
@@ -1233,12 +1268,12 @@ const UserDashboard = ({
                               +{deposit.totalPoints} NP
                             </p>
                           )}
-                          <p className="text-[9px] text-stone-400 font-bold uppercase">{deposit.totalWeight.toFixed(1)} kg</p>
+                          <p className="text-[10px] text-stone-400 font-bold uppercase">{deposit.totalWeight.toFixed(1)} kg</p>
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-2 mb-3">
                         {deposit.items.map((item, idx) => (
-                          <span key={idx} className="px-3 py-1 bg-stone-50 rounded-full text-[9px] font-bold text-stone-500 border border-stone-100">
+                          <span key={idx} className="px-3 py-1 bg-stone-50 rounded-full text-[10px] font-bold text-stone-500 border border-stone-100">
                             {item.category}: {item.weight}kg
                           </span>
                         ))}
@@ -1273,58 +1308,83 @@ const UserDashboard = ({
                     claim.title?.toLowerCase().includes('hadiah juara') ||
                     claim.id?.startsWith('lb_claim')
                   );
+                  const claimCode = `NC-${String(claim.id || '').slice(0, 8).toUpperCase()}`;
 
                   return (
                     <div
                       key={claim.id}
-                      className="bg-white p-5 rounded-4xl border border-stone-100 shadow-sm flex items-center gap-4 hover:border-stone-200 transition-all"
+                      className="bg-white p-5 rounded-4xl border border-stone-100 shadow-sm flex flex-col gap-3 hover:border-stone-200 transition-all"
                     >
-                      <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
-                        isLeaderboardReward
-                          ? 'bg-amber-100/90 text-amber-600 ring-2 ring-amber-300/50'
-                          : claim.status === 'Success' ? 'bg-emerald-50 text-emerald-500' :
-                            claim.status === 'Rejected' ? 'bg-red-50 text-red-400' :
-                            'bg-amber-50 text-amber-500'
-                      }`}>
-                        {isLeaderboardReward ? (
-                          <Trophy size={22} className="text-amber-600" />
-                        ) : (
-                          <Sparkles size={24} />
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <h4 className="font-bold text-stone-800 text-sm truncate">{claim.title}</h4>
-                          {isLeaderboardReward && (
-                            <span className="text-[9px] font-black text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-200">
-                              Top 3
-                            </span>
+                      <div className="flex items-center gap-4">
+                        <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
+                          isLeaderboardReward
+                            ? 'bg-amber-100/90 text-amber-600 ring-2 ring-amber-300/50'
+                            : claim.status === 'Success' ? 'bg-emerald-50 text-emerald-500' :
+                              claim.status === 'Rejected' ? 'bg-red-50 text-red-400' :
+                              'bg-amber-50 text-amber-500'
+                        }`}>
+                          {isLeaderboardReward ? (
+                            <Trophy size={22} className="text-amber-600" />
+                          ) : (
+                            <Sparkles size={24} />
                           )}
                         </div>
-                        <p className="text-[9px] text-stone-500 font-medium mt-0.5">{claim.date}</p>
-                      </div>
-                      <div className="text-right shrink-0">
-                        {isLeaderboardReward ? (
-                          <p className="text-sm font-black text-emerald-600">
-                            +{claim.points.toLocaleString()} NP
-                          </p>
-                        ) : (
-                          <p className={`text-xs font-bold ${
-                            claim.status === 'Success' ? 'text-stone-400 line-through' :
-                            claim.status === 'Rejected' ? 'text-red-400 line-through' :
-                            'text-amber-600'
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <h4 className="font-bold text-stone-800 text-sm truncate">{claim.title}</h4>
+                            {isLeaderboardReward && (
+                              <span className="text-[10px] font-black text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-200">
+                                Top 3
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-stone-500 font-medium mt-0.5">{claim.date}</p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          {isLeaderboardReward ? (
+                            <p className="text-sm font-black text-emerald-600">
+                              +{claim.points.toLocaleString()} NP
+                            </p>
+                          ) : (
+                            <p className={`text-xs font-bold ${
+                              claim.status === 'Success' ? 'text-stone-400 line-through' :
+                              claim.status === 'Rejected' ? 'text-red-400 line-through' :
+                              'text-amber-600'
+                            }`}>
+                              {claim.status === 'Pending' ? '-' : ''}{claim.points.toLocaleString()} NP
+                            </p>
+                          )}
+                          <span className={`text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full mt-1 inline-block ${
+                            claim.status === 'Success' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' :
+                            claim.status === 'Rejected' ? 'bg-red-50 text-red-500 border border-red-200' :
+                            'bg-amber-50 text-amber-600 border border-amber-200'
                           }`}>
-                            {claim.status === 'Pending' ? '-' : ''}{claim.points.toLocaleString()} NP
-                          </p>
-                        )}
-                        <span className={`text-[8px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full mt-1 inline-block ${
-                          claim.status === 'Success' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' :
-                          claim.status === 'Rejected' ? 'bg-red-50 text-red-500 border border-red-200' :
-                          'bg-amber-50 text-amber-600 border border-amber-200'
-                        }`}>
-                          {claim.status === 'Success' ? 'Diterima' : claim.status === 'Rejected' ? 'Ditolak' : 'Menunggu'}
-                        </span>
+                            {claim.status === 'Success' ? 'Diterima' : claim.status === 'Rejected' ? 'Ditolak' : 'Menunggu'}
+                          </span>
+                        </div>
                       </div>
+                      {!isLeaderboardReward && claim.status !== 'Rejected' && (
+                        <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-stone-100">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-stone-400">Kode Klaim:</span>
+                            <code className="px-2.5 py-0.5 bg-stone-100 text-stone-800 rounded-lg font-mono text-xs font-bold border border-stone-200 truncate">
+                              {claimCode}
+                            </code>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(claimCode)
+                                .then(() => feedback.toast.success(`Kode ${claimCode} disalin ke clipboard.`))
+                                .catch(() => feedback.toast.error('Gagal menyalin kode klaim.'));
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-black uppercase tracking-wider border border-emerald-200 transition-colors cursor-pointer shrink-0"
+                          >
+                            <Copy size={12} />
+                            <span>Salin Kode</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })
@@ -1384,7 +1444,7 @@ const UserDashboard = ({
                             {tx.partnerName || (isLeaderboardReward ? 'Hadiah Papan Peringkat' : 'Bank Sampah')}
                           </h4>
                           {isLeaderboardReward && (
-                            <span className="text-[9px] font-black text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-200">
+                            <span className="text-[10px] font-black text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-200">
                               Top 3
                             </span>
                           )}
@@ -1394,7 +1454,7 @@ const UserDashboard = ({
                             ? (tx.categoryLabel || 'Pemenang Papan Peringkat')
                             : `${tx.category || '-'} • ${tx.totalWeight || tx.weight || 0} kg`}
                         </p>
-                        <p className="text-[9px] text-stone-400">
+                        <p className="text-[10px] text-stone-400">
                           {tx.createdAt ? new Date(tx.createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
                         </p>
                       </div>
@@ -1417,7 +1477,7 @@ const UserDashboard = ({
                             +{tx.totalPoints || tx.points || 0} NP
                           </p>
                         )}
-                        <span className={`text-[8px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full mt-1 inline-block ${
+                        <span className={`text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full mt-1 inline-block ${
                           isApproved ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
                           isPending ? 'bg-amber-50 text-amber-700 border border-amber-200' :
                           isRejected ? 'bg-red-50 text-red-600 border border-red-200' :
@@ -1496,15 +1556,15 @@ const UserDashboard = ({
               {previewScan.impact && (
                 <div className="grid grid-cols-3 gap-2 pt-2 border-t border-stone-100 text-center">
                   <div className="bg-emerald-50/70 p-2.5 rounded-2xl border border-emerald-100/50">
-                    <p className="text-[9px] text-stone-400 font-bold uppercase tracking-wider">CO2 Hemat</p>
+                    <p className="text-[10px] text-stone-400 font-bold uppercase tracking-wider">CO2 Hemat</p>
                     <p className="text-xs font-black text-emerald-700 mt-0.5">{previewScan.impact.co2} kg</p>
                   </div>
                   <div className="bg-blue-50/70 p-2.5 rounded-2xl border border-blue-100/50">
-                    <p className="text-[9px] text-stone-400 font-bold uppercase tracking-wider">Air Hemat</p>
+                    <p className="text-[10px] text-stone-400 font-bold uppercase tracking-wider">Air Hemat</p>
                     <p className="text-xs font-black text-blue-700 mt-0.5">{previewScan.impact.water} L</p>
                   </div>
                   <div className="bg-amber-50/70 p-2.5 rounded-2xl border border-amber-100/50">
-                    <p className="text-[9px] text-stone-400 font-bold uppercase tracking-wider">Energi</p>
+                    <p className="text-[10px] text-stone-400 font-bold uppercase tracking-wider">Energi</p>
                     <p className="text-xs font-black text-amber-700 mt-0.5">{previewScan.impact.energy} kWh</p>
                   </div>
                 </div>
@@ -1555,7 +1615,7 @@ const BottomNav = ({ active, onChange, onScan }: { active: AppState, onChange: (
                 <div className="w-15 h-15 bg-emerald-500 text-white rounded-full flex items-center justify-center shadow-xl shadow-emerald-500/40 border-4 border-stone-900 active:scale-90 transition-transform">
                   <Camera size={26} />
                 </div>
-                <span className="text-[9px] font-black uppercase tracking-widest text-emerald-400 mt-1">Pindai</span>
+                <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400 mt-1">Pindai</span>
               </button>
             );
           }
@@ -1571,7 +1631,7 @@ const BottomNav = ({ active, onChange, onScan }: { active: AppState, onChange: (
               >
                 <tab.icon size={20} />
               </motion.div>
-              <span className={`text-[9px] font-black uppercase tracking-widest ${isActive ? 'opacity-100' : 'opacity-40'}`}>
+              <span className={`text-[10px] font-black uppercase tracking-widest ${isActive ? 'opacity-100' : 'opacity-40'}`}>
                 {tab.label}
               </span>
               {isActive && (
@@ -1696,7 +1756,7 @@ const Mascot = ({ streak, name, onRename }: { streak: number, name?: string, onR
           >
             <Zap size={12} className={streak >= 14 ? 'text-red-500 fill-red-500' : streak >= 7 ? 'text-orange-500 fill-orange-500' : 'text-amber-400 fill-amber-400'} />
           </motion.div>
-          <span className="text-[9px] font-black text-orange-600 uppercase italic tracking-tighter">
+          <span className="text-[10px] font-black text-orange-600 uppercase italic tracking-tighter">
             {streak} Day Streak
           </span>
         </div>
@@ -1774,8 +1834,8 @@ const LevelTimeline = ({ currentScans, currentDeposits, totalDepositKg }: {
           </div>
         )}
         <div className="flex justify-between mt-1">
-          <p className="text-[9px] text-stone-400">Scan: {currentScans} · Setor: {currentDeposits}x · {totalDepositKg.toFixed(1)}kg</p>
-          <p className="text-[9px] text-stone-400">{Math.round(progress)}%</p>
+          <p className="text-[10px] text-stone-400">Scan: {currentScans} · Setor: {currentDeposits}x · {totalDepositKg.toFixed(1)}kg</p>
+          <p className="text-[10px] text-stone-400">{Math.round(progress)}%</p>
         </div>
       </div>
 
@@ -1801,10 +1861,10 @@ const LevelTimeline = ({ currentScans, currentDeposits, totalDepositKg }: {
                   {isReached ? m.icon : '?'}
                 </motion.div>
                 <div className="text-center">
-                  <p className={`text-[9px] font-bold uppercase tracking-widest ${
+                  <p className={`text-[10px] font-bold uppercase tracking-widest ${
                     isCurrent ? 'text-emerald-600' : isReached ? 'text-stone-600' : 'text-stone-300'
                   }`}>{m.label}</p>
-                  <p className="text-[8px] text-stone-400">{m.score} pts</p>
+                  <p className="text-[10px] text-stone-400">{m.score} pts</p>
                 </div>
               </div>
             );
@@ -1833,7 +1893,7 @@ const InstitutionSetupScreen = ({ onComplete, onSkip }: { onComplete: (instituti
 
   const handleCreateInstitution = async () => {
     if (!institutionName.trim()) {
-      alert('Nama institusi harus diisi!');
+      feedback.toast.warning('Nama institusi harus diisi!');
       return;
     }
 
@@ -1855,7 +1915,7 @@ const InstitutionSetupScreen = ({ onComplete, onSkip }: { onComplete: (instituti
       onComplete(instRef.id);
     } catch (e) {
       console.error('Gagal membuat institusi:', e);
-      alert('Gagal membuat institusi. Silakan coba lagi.');
+      feedback.toast.error('Gagal membuat institusi. Silakan coba lagi.');
     } finally {
       setLoading(false);
     }
@@ -1863,7 +1923,7 @@ const InstitutionSetupScreen = ({ onComplete, onSkip }: { onComplete: (instituti
 
   const handleJoinInstitution = async () => {
     if (!institutionCode.trim()) {
-      alert('Kode institusi harus diisi!');
+      feedback.toast.warning('Kode institusi harus diisi!');
       return;
     }
 
@@ -1874,7 +1934,7 @@ const InstitutionSetupScreen = ({ onComplete, onSkip }: { onComplete: (instituti
       const snap = await getDocs(q);
 
       if (snap.empty) {
-        alert('Kode institusi tidak ditemukan!');
+        feedback.toast.error('Kode institusi tidak ditemukan!');
         setLoading(false);
         return;
       }
@@ -1888,7 +1948,7 @@ const InstitutionSetupScreen = ({ onComplete, onSkip }: { onComplete: (instituti
       onComplete(instDoc.id);
     } catch (e) {
       console.error('Gagal bergabung dengan institusi:', e);
-      alert('Gagal bergabung dengan institusi. Silakan coba lagi.');
+      feedback.toast.error('Gagal bergabung dengan institusi. Silakan coba lagi.');
     } finally {
       setLoading(false);
     }
@@ -2101,11 +2161,16 @@ const UserQRWithPartner = ({
   selectedPartner?: any;
   onClose: () => void;
 }) => {
-  const qrPayload = qrToken ? `user:${qrToken}` : 'no-token';
-  const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(qrPayload)}`;
+  const { token: liveToken } = useLiveQrToken(uid, qrToken);
+  const qrPayload = liveToken ? formatQrPayload(liveToken) : '';
+  const qrSrc = qrPayload
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=16&ecc=M&data=${encodeURIComponent(qrPayload)}`
+    : '';
 
   return (
     <motion.div
+      role="dialog"
+      aria-modal="true"
       initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }}
       className="fixed inset-0 bg-stone-900/70 backdrop-blur-md flex items-center justify-center z-60 p-6"
     >
@@ -2120,7 +2185,7 @@ const UserQRWithPartner = ({
               {selectedPartner ? selectedPartner.name : 'QR Pengguna'}
             </h3>
           </div>
-          <button onClick={onClose} className="p-2 bg-stone-100 rounded-xl text-stone-500 hover:bg-stone-200">
+          <button onClick={onClose} aria-label="Tutup modal QR" className="p-2 bg-stone-100 rounded-xl text-stone-500 hover:bg-stone-200 cursor-pointer">
             <X size={18} />
           </button>
         </div>
@@ -2140,10 +2205,15 @@ const UserQRWithPartner = ({
         )}
 
         {/* QR Code */}
-        <div className="flex flex-col items-center mb-5">
-          <div className="bg-white p-3 rounded-3xl border-2 border-stone-100 shadow-sm mb-3">
-            <img src={qrSrc} alt="QR" className="w-48 h-48" />
+        <div className="flex flex-col items-center mb-5 space-y-3">
+          <div className="bg-white p-3 rounded-3xl border-2 border-stone-100 shadow-sm">
+            {qrSrc ? (
+              <img src={qrSrc} alt="QR" className="w-52 h-52" />
+            ) : (
+              <div className="w-52 h-52 skeleton-shimmer rounded-2xl" />
+            )}
           </div>
+          <QrCountdownBar token={liveToken} />
         </div>
 
         {/* Instruction */}
@@ -2421,6 +2491,7 @@ const WasteBankVerify = ({
   const [selectedInstitutionId, setSelectedInstitutionId] = useState<string>('manual');
   const [selectedPartnerId, setSelectedPartnerId] = useState<string>('');
   const [showQr, setShowQr] = useState(false);
+  const { token: liveToken } = useLiveQrToken(showQr ? userUid : undefined, qrToken);
 
   useEffect(() => {
     const loadData = async () => {
@@ -2523,7 +2594,7 @@ const WasteBankVerify = ({
     }
     // Jika manual → flow lama ke admin review
     if (!preview || !location.trim()) {
-      alert('Harap lengkapi foto bukti dan lokasi TPA/TPU!');
+      feedback.toast.warning('Harap lengkapi foto bukti dan lokasi TPA/TPU!');
       return;
     }
     if (isUploading) return;
@@ -2538,8 +2609,10 @@ const WasteBankVerify = ({
 
   // Modal QR untuk partner terdaftar
   if (showQr && selectedPartner) {
-    const qrPayload = qrToken ? `user:${qrToken}` : 'no-token';
-    const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(qrPayload)}`;
+    const qrPayload = liveToken ? formatQrPayload(liveToken) : '';
+    const qrSrc = qrPayload
+      ? `https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=16&ecc=M&data=${encodeURIComponent(qrPayload)}`
+      : '';
     return (
       <div className="flex flex-col min-h-screen bg-stone-50 text-stone-900 items-center justify-center p-6">
         <motion.div
@@ -2566,10 +2639,15 @@ const WasteBankVerify = ({
           </div>
 
           {/* QR Code */}
-          <div className="flex flex-col items-center mb-5">
-            <div className="bg-white p-3 rounded-3xl border-2 border-stone-100 shadow-sm mb-3">
-              <img src={qrSrc} alt="QR" className="w-48 h-48" />
+          <div className="flex flex-col items-center mb-5 space-y-3">
+            <div className="bg-white p-3 rounded-3xl border-2 border-stone-100 shadow-sm">
+              {qrSrc ? (
+                <img src={qrSrc} alt="QR" className="w-52 h-52" />
+              ) : (
+                <div className="w-52 h-52 skeleton-shimmer rounded-2xl" />
+              )}
             </div>
+            <QrCountdownBar token={liveToken} />
           </div>
 
           {/* Instruksi */}
@@ -2663,7 +2741,7 @@ const WasteBankVerify = ({
                   <div className="mt-4 p-4 bg-emerald-50 rounded-2xl border border-emerald-100 space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-black text-emerald-900">{selectedPartner.name}</span>
-                      <span className="px-2.5 py-0.5 bg-emerald-100 text-emerald-800 rounded-full text-[9px] font-black uppercase">
+                      <span className="px-2.5 py-0.5 bg-emerald-100 text-emerald-800 rounded-full text-[10px] font-black uppercase">
                         Terverifikasi
                       </span>
                     </div>
@@ -2934,45 +3012,45 @@ const LoginScreen = ({
 
   const handleSetPassword = async () => {
     if (!setPasswordEmail.trim() || !setPasswordValue || !setPasswordConfirm) {
-      alert('Semua field harus diisi!');
+      feedback.toast.warning('Semua field harus diisi!');
       return;
     }
     if (setPasswordValue !== setPasswordConfirm) {
-      alert('Password dan konfirmasi password tidak cocok!');
+      feedback.toast.warning('Password dan konfirmasi password tidak cocok!');
       return;
     }
     if (setPasswordValue.length < 6) {
-      alert('Password minimal 6 karakter!');
+      feedback.toast.warning('Password minimal 6 karakter!');
       return;
     }
     try {
       const q = query(collection(db, 'partners'), where('email', '==', setPasswordEmail.trim()));
       const snap = await getDocs(q);
       if (snap.empty) {
-        alert('Akun partner tidak ditemukan!');
+        feedback.toast.error('Akun partner tidak ditemukan!');
         return;
       }
       const partnerDoc = snap.docs[0];
       if (partnerDoc.data().password) {
-        alert('Akun ini sudah memiliki password. Silakan login langsung.');
+        feedback.toast.info('Akun ini sudah memiliki password. Silakan login langsung.');
         setShowSetPasswordModal(false);
         return;
       }
       await updateDoc(doc(db, 'partners', partnerDoc.id), { password: setPasswordValue });
-      alert('Password berhasil diatur! Silakan login.');
+      feedback.toast.success('Password berhasil diatur! Silakan login.');
       setShowSetPasswordModal(false);
       setSetPasswordEmail('');
       setSetPasswordValue('');
       setSetPasswordConfirm('');
     } catch (e) {
-      alert('Gagal mengatur password.');
+      feedback.toast.error('Gagal mengatur password.');
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!identifier.trim() || !password) {
-      alert('Silakan masukkan Email / Username dan Password!');
+      feedback.toast.warning('Silakan masukkan Email / Username dan Password!');
       return;
     }
     setSubmitting(true);
@@ -3446,7 +3524,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
       setErrorLogs(prev => prev.map(l => l.id === logId ? { ...l, status, resolved: status === 'fixed' } : l));
     } catch (e: any) {
       console.error('Failed to update error log status:', e);
-      alert('Gagal memperbarui status error log.');
+      feedback.toast.error('Gagal memperbarui status error log.');
     }
   };
 
@@ -3570,7 +3648,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
         stack: error instanceof Error ? error.stack : undefined,
         metadata: { userUid, actionType: type, itemId }
       });
-      alert("Gagal melakukan aksi.");
+      feedback.toast.error('Gagal melakukan aksi.');
     }
   };
 
@@ -3584,24 +3662,24 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
   const handleResetPassword = async () => {
     if (!resetPasswordTarget) return;
     if (!newPasswordInput || newPasswordInput.length < 6) {
-      alert('Password minimal 6 karakter!');
+      feedback.toast.warning('Password minimal 6 karakter!');
       return;
     }
     if (newPasswordInput !== confirmNewPasswordInput) {
-      alert('Password dan konfirmasi tidak cocok!');
+      feedback.toast.warning('Password dan konfirmasi tidak cocok!');
       return;
     }
     try {
       const userRef = doc(db, 'users', resetPasswordTarget.uid);
       await updateDoc(userRef, { password: newPasswordInput });
-      alert(`Password untuk ${resetPasswordTarget.name} berhasil direset!`);
+      feedback.toast.success(`Password untuk ${resetPasswordTarget.name} berhasil direset!`);
       setShowResetPasswordModal(false);
       setResetPasswordTarget(null);
       setNewPasswordInput('');
       setConfirmNewPasswordInput('');
     } catch (e) {
       console.error('Gagal reset password:', e);
-      alert('Gagal mereset password.');
+      feedback.toast.error('Gagal mereset password.');
     }
   };
 
@@ -3627,7 +3705,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
           await updateDoc(userRef, { role: 'partner', notifications: notifs });
         }
       }
-      alert('Partner berhasil disetujui!');
+      feedback.toast.success('Partner berhasil disetujui!');
     } catch (e: any) {
       await logError({
         severity: 'ERROR',
@@ -3638,12 +3716,20 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
         stack: e instanceof Error ? e.stack : undefined,
         metadata: { partnerId, ownerUid, name }
       });
-      alert('Gagal menyetujui partner: ' + e.message);
+      feedback.toast.error('Gagal menyetujui partner: ' + e.message);
     }
   };
 
   const handleRejectPartner = async (partnerId: string, ownerUid: string, name: string) => {
-    const reason = prompt('Masukkan alasan penolakan pendaftaran partner:') || 'Dokumen tidak lengkap/tidak sesuai kriteria.';
+    const reasonInput = await feedback.prompt({
+      title: `Tolak Partner "${name}"`,
+      message: 'Masukkan alasan penolakan pendaftaran partner.',
+      placeholder: 'Dokumen tidak lengkap/tidak sesuai kriteria.',
+      defaultValue: 'Dokumen tidak lengkap/tidak sesuai kriteria.',
+      confirmLabel: 'Tolak Partner',
+    });
+    if (reasonInput === null) return;
+    const reason = reasonInput || 'Dokumen tidak lengkap/tidak sesuai kriteria.';
     try {
       const partnerRef = doc(db, 'partners', partnerId);
       await updateDoc(partnerRef, { status: 'rejected', rejectionReason: reason });
@@ -3665,7 +3751,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
           await updateDoc(userRef, { notifications: notifs });
         }
       }
-      alert('Partner berhasil ditolak.');
+      feedback.toast.info('Partner berhasil ditolak.');
     } catch (e: any) {
       await logError({
         severity: 'ERROR',
@@ -3676,7 +3762,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
         stack: e instanceof Error ? e.stack : undefined,
         metadata: { partnerId, ownerUid, name, reason }
       });
-      alert('Gagal menolak partner: ' + e.message);
+      feedback.toast.error('Gagal menolak partner: ' + e.message);
     }
   };
 
@@ -3685,12 +3771,18 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
     const newStatus = isSuspending ? 'suspended' : 'approved';
     const actionText = isSuspending ? 'men-suspend' : 'mengaktifkan kembali';
     
-    if (!window.confirm(`Apakah Anda yakin ingin ${actionText} partner "${name}"?`)) return;
+    const ok = await feedback.confirm({
+      title: isSuspending ? 'Suspend Partner' : 'Aktifkan Partner',
+      message: `Apakah Anda yakin ingin ${actionText} partner "${name}"?`,
+      confirmLabel: isSuspending ? 'Suspend' : 'Aktifkan',
+      tone: isSuspending ? 'danger' : 'emerald',
+    });
+    if (!ok) return;
 
     try {
       const partnerRef = doc(db, 'partners', partnerId);
       await updateDoc(partnerRef, { status: newStatus });
-      alert(`Partner berhasil ${isSuspending ? 'di-suspend' : 'diaktifkan kembali'}.`);
+      feedback.toast.success(`Partner berhasil ${isSuspending ? 'di-suspend' : 'diaktifkan kembali'}.`);
     } catch (e: any) {
       await logError({
         severity: 'ERROR',
@@ -3701,7 +3793,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
         stack: e instanceof Error ? e.stack : undefined,
         metadata: { partnerId, currentStatus, name }
       });
-      alert(`Gagal ${actionText} partner: ` + e.message);
+      feedback.toast.error(`Gagal ${actionText} partner: ` + e.message);
     }
   };
 
@@ -3717,19 +3809,19 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
 
   const confirmAssignInstitution = async () => {
     if (!assigningPartnerId || !selectedInstId) {
-      alert('Pilih institusi terlebih dahulu!');
+      feedback.toast.warning('Pilih institusi terlebih dahulu!');
       return;
     }
     try {
       const partnerRef = doc(db, 'partners', assigningPartnerId);
       await updateDoc(partnerRef, { institutionId: selectedInstId });
-      alert('Institusi partner berhasil diubah!');
+      feedback.toast.success('Institusi partner berhasil diubah!');
       setShowAssignInstModal(false);
       setAssigningPartnerId('');
       setSelectedInstId('');
     } catch (e: any) {
       console.error('Gagal assign institution:', e);
-      alert('Gagal mengubah institusi partner.');
+      feedback.toast.error('Gagal mengubah institusi partner.');
     }
   };
 
@@ -3752,12 +3844,12 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
 
   const handleSaveInstPassword = async () => {
     if (!targetInstForPassword || !instPasswordInput.trim()) {
-      alert('Password tidak boleh kosong!');
+      feedback.toast.warning('Password tidak boleh kosong!');
       return;
     }
     const newPass = instPasswordInput.trim();
     if (newPass.length < 6) {
-      alert('Password minimal 6 karakter!');
+      feedback.toast.warning('Password minimal 6 karakter!');
       return;
     }
     try {
@@ -3783,12 +3875,12 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
           });
         }
       }
-      alert(`✅ Password untuk institusi "${targetInstForPassword.name}" berhasil diperbarui!`);
+      feedback.toast.success(`Password untuk institusi "${targetInstForPassword.name}" berhasil diperbarui!`);
       setShowSetInstPasswordModal(false);
       setTargetInstForPassword(null);
     } catch (err: any) {
       console.error('Gagal update password institusi:', err);
-      alert('Gagal update password: ' + err.message);
+      feedback.toast.error('Gagal update password: ' + err.message);
     }
   };
 
@@ -3800,34 +3892,40 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
 
   const handleSavePartnerPassword = async () => {
     if (!targetPartnerForPassword || !partnerPasswordInput.trim()) {
-      alert('Password tidak boleh kosong!');
+      feedback.toast.warning('Password tidak boleh kosong!');
       return;
     }
     const newPass = partnerPasswordInput.trim();
     if (newPass.length < 6) {
-      alert('Password minimal 6 karakter!');
+      feedback.toast.warning('Password minimal 6 karakter!');
       return;
     }
     try {
       await updateDoc(doc(db, 'partners', targetPartnerForPassword.id), {
         password: newPass
       });
-      alert(`✅ Password untuk partner "${targetPartnerForPassword.name}" berhasil diperbarui!`);
+      feedback.toast.success(`Password untuk partner "${targetPartnerForPassword.name}" berhasil diperbarui!`);
       setShowSetPartnerPasswordModal(false);
       setTargetPartnerForPassword(null);
     } catch (err: any) {
       console.error('Gagal update password partner:', err);
-      alert('Gagal update password: ' + err.message);
+      feedback.toast.error('Gagal update password: ' + err.message);
     }
   };
 
   const handleDeletePartner = async (partnerId: string, name: string) => {
-    if (!window.confirm(`Hapus partner "${name}" secara permanen? Data transaksi yang terkait tidak akan hilang.`)) return;
+    const ok = await feedback.confirm({
+      title: 'Hapus Partner',
+      message: `Hapus partner "${name}" secara permanen? Data transaksi yang terkait tidak akan hilang.`,
+      confirmLabel: 'Hapus Permanen',
+      tone: 'danger',
+    });
+    if (!ok) return;
     try {
       await deleteDoc(doc(db, 'partners', partnerId));
-      alert(`Partner "${name}" berhasil dihapus.`);
+      feedback.toast.success(`Partner "${name}" berhasil dihapus.`);
     } catch (err: any) {
-      alert('Gagal menghapus partner: ' + err.message);
+      feedback.toast.error('Gagal menghapus partner: ' + err.message);
     }
   };
 
@@ -3897,7 +3995,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
           notifications: notifs
         });
       }
-      alert('Transaksi flagged berhasil disetujui dan poin dikirim!');
+      feedback.toast.success('Transaksi flagged berhasil disetujui dan poin dikirim!');
     } catch (e: any) {
       await logError({
         severity: 'ERROR',
@@ -3908,12 +4006,20 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
         stack: e instanceof Error ? e.stack : undefined,
         metadata: { txId, userToken, category, weight, partnerUid }
       });
-      alert('Gagal menyetujui transaksi: ' + e.message);
+      feedback.toast.error('Gagal menyetujui transaksi: ' + e.message);
     }
   };
 
   const handleRejectFlagged = async (txId: string, userToken: string, category: string, weight: number, partnerUid: string) => {
-    const reason = prompt('Masukkan alasan penolakan transaksi:') || 'Bukti foto tidak jelas atau data tidak sesuai.';
+    const reasonInput = await feedback.prompt({
+      title: 'Tolak Transaksi Flagged',
+      message: 'Masukkan alasan penolakan transaksi.',
+      placeholder: 'Bukti foto tidak jelas atau data tidak sesuai.',
+      defaultValue: 'Bukti foto tidak jelas atau data tidak sesuai.',
+      confirmLabel: 'Tolak Transaksi',
+    });
+    if (reasonInput === null) return;
+    const reason = reasonInput || 'Bukti foto tidak jelas atau data tidak sesuai.';
     try {
       // 1. Update status transaksi
       const txRef = doc(db, 'transactions', txId);
@@ -3970,7 +4076,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
           notifications: notifs
         });
       }
-      alert('Transaksi flagged berhasil ditolak.');
+      feedback.toast.info('Transaksi flagged berhasil ditolak.');
     } catch (e: any) {
       await logError({
         severity: 'ERROR',
@@ -3981,7 +4087,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
         stack: e instanceof Error ? e.stack : undefined,
         metadata: { txId, userToken, category, weight, partnerUid, reason }
       });
-      alert('Gagal menolak transaksi: ' + e.message);
+      feedback.toast.error('Gagal menolak transaksi: ' + e.message);
     }
   };
 
@@ -4455,9 +4561,20 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
         })()}
 
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-32 gap-4">
-            <Loader2 className="animate-spin text-emerald-500" size={64} />
-            <p className="text-stone-400 font-bold uppercase tracking-widest text-xs">Memuat Data Sinkron...</p>
+          <div className="space-y-4 py-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="bg-white p-5 rounded-3xl border border-stone-100 space-y-2">
+                  <div className="h-3 w-20 skeleton-shimmer" />
+                  <div className="h-7 w-16 skeleton-shimmer" />
+                </div>
+              ))}
+            </div>
+            <div className="bg-white rounded-[36px] border border-stone-100 p-6 space-y-3">
+              {[1, 2, 3, 4, 5].map((i) => (
+                <div key={i} className="h-12 w-full skeleton-shimmer" />
+              ))}
+            </div>
           </div>
         ) : error ? (
           <div className="bg-red-50 border border-red-200 rounded-[40px] p-10 text-center">
@@ -4548,7 +4665,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                               {inst ? (
                                 <div>
                                   <p className="text-sm font-bold text-stone-800">{inst.name}</p>
-                                  <p className="text-[9px] text-stone-400 font-mono">{u.institutionId}</p>
+                                  <p className="text-[10px] text-stone-400 font-mono">{u.institutionId}</p>
                                 </div>
                               ) : (
                                 <span className="px-3 py-1 bg-stone-100 text-stone-400 rounded-full text-[10px] font-black uppercase tracking-widest">Belum Ditentukan</span>
@@ -4556,7 +4673,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                             </td>
                             <td className="px-8 py-6 text-center">
                               <span className="text-xs font-black text-stone-800">{(u.scanHistory?.length || 0) + (u.depositHistory?.length || 0)}</span>
-                              <p className="text-[9px] text-stone-400 font-bold uppercase tracking-widest">Total Aksi</p>
+                              <p className="text-[10px] text-stone-400 font-bold uppercase tracking-widest">Total Aksi</p>
                             </td>
                             <td className="px-8 py-6">
                               <div className="flex items-center gap-2">
@@ -4566,9 +4683,9 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                             </td>
                             <td className="px-8 py-6">
                               {u.isBanned ? (
-                                <span className="px-4 py-1.5 bg-red-100 text-red-600 rounded-full text-[9px] font-black uppercase tracking-widest border border-red-200">Terbanned</span>
+                                <span className="px-4 py-1.5 bg-red-100 text-red-600 rounded-full text-[10px] font-black uppercase tracking-widest border border-red-200">Terbanned</span>
                               ) : (
-                                <span className="px-4 py-1.5 bg-emerald-100 text-emerald-600 rounded-full text-[9px] font-black uppercase tracking-widest border border-emerald-200">Aktif</span>
+                                <span className="px-4 py-1.5 bg-emerald-100 text-emerald-600 rounded-full text-[10px] font-black uppercase tracking-widest border border-emerald-200">Aktif</span>
                               )}
                             </td>
                             <td className="px-8 py-6">
@@ -4581,8 +4698,14 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                   <MoreVertical size={16} />
                                 </button>
                                 <button
-                                  onClick={() => {
-                                      if (window.confirm(`Yakin ingin ${u.isBanned ? 'membuka ban' : 'mem-ban'} user ${u.displayName}?`)) {
+                                  onClick={async () => {
+                                      const ok = await feedback.confirm({
+                                        title: u.isBanned ? 'Buka Ban Pengguna' : 'Ban Pengguna',
+                                        message: `Yakin ingin ${u.isBanned ? 'membuka ban' : 'mem-ban'} user ${u.displayName}?`,
+                                        confirmLabel: u.isBanned ? 'Buka Ban' : 'Ban User',
+                                        tone: u.isBanned ? 'emerald' : 'danger',
+                                      });
+                                      if (ok) {
                                         handleAction(u.uid!, u.isBanned ? 'unban' : 'ban');
                                       }
                                     }}
@@ -4845,7 +4968,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
 
                                 {/* Status */}
                                 <td className="px-3 py-3 text-center whitespace-nowrap">
-                                  <span className={`px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-wider border ${
+                                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
                                     p.status === 'approved'
                                       ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
                                       : p.status === 'suspended'
@@ -5010,7 +5133,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <h4 className="font-bold text-lg text-stone-900 leading-tight">{p.name}</h4>
-                                  <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border ${
+                                  <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border ${
                                     p.status === 'approved'
                                       ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
                                       : p.status === 'rejected'
@@ -5142,8 +5265,14 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                               {p.status === 'pending' && (
                                 <div className="flex gap-2 flex-1">
                                   <button
-                                    onClick={() => {
-                                      if (window.confirm(`Setujui kemitraan dengan "${p.name}"?`)) {
+                                    onClick={async () => {
+                                      const ok = await feedback.confirm({
+                                        title: 'Setujui Kemitraan',
+                                        message: `Setujui kemitraan dengan "${p.name}"?`,
+                                        confirmLabel: 'Setujui',
+                                        tone: 'emerald',
+                                      });
+                                      if (ok) {
                                         handleApprovePartner(p.id, p.ownerUid, p.name);
                                       }
                                     }}
@@ -5314,7 +5443,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                 </td>
                                 <td className="px-6 py-4">
                                   <span
-                                    className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-wider border ${
+                                    className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
                                       inst.approvalStatus === 'approved'
                                         ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
                                         : inst.approvalStatus === 'rejected'
@@ -5331,7 +5460,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                 </td>
                                 <td className="px-6 py-4">
                                   <span
-                                    className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-wider border ${
+                                    className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
                                       inst.status === 'active'
                                         ? 'bg-blue-100 text-blue-700 border-blue-200'
                                         : 'bg-stone-100 text-stone-600 border-stone-200'
@@ -5380,10 +5509,10 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                                   notifications: notifs
                                                 });
                                               }
-                                              alert(`✅ Institusi "${inst.name}" berhasil disetujui!`);
+                                              feedback.toast.success(`Institusi "${inst.name}" berhasil disetujui!`);
                                             } catch (e) {
                                               console.error('Gagal menyetujui institusi:', e);
-                                              alert('Gagal menyetujui institusi.');
+                                              feedback.toast.error('Gagal menyetujui institusi.');
                                             }
                                           }}
                                           className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-black uppercase tracking-wider transition-all active:scale-95 shadow-sm"
@@ -5392,7 +5521,15 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                         </button>
                                         <button
                                           onClick={async () => {
-                                            const reason = prompt(`Alasan penolakan untuk "${inst.name}":`) || 'Tidak memenuhi kriteria';
+                                            const reasonInput = await feedback.prompt({
+                                              title: `Tolak Institusi "${inst.name}"`,
+                                              message: 'Masukkan alasan penolakan.',
+                                              placeholder: 'Tidak memenuhi kriteria',
+                                              defaultValue: 'Tidak memenuhi kriteria',
+                                              confirmLabel: 'Tolak',
+                                            });
+                                            if (reasonInput === null) return;
+                                            const reason = reasonInput || 'Tidak memenuhi kriteria';
                                             try {
                                               await updateDoc(doc(db, 'institutions', inst.id), {
                                                 approvalStatus: 'rejected',
@@ -5412,10 +5549,10 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                                   notifications: notifs
                                                 });
                                               }
-                                              alert(`❌ Institusi "${inst.name}" ditolak.`);
+                                              feedback.toast.info(`Institusi "${inst.name}" ditolak.`);
                                             } catch (e) {
                                               console.error('Gagal menolak institusi:', e);
-                                              alert('Gagal menolak institusi.');
+                                              feedback.toast.error('Gagal menolak institusi.');
                                             }
                                           }}
                                           className="px-3 py-1.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-xl text-[10px] font-black uppercase tracking-wider border border-rose-200 transition-all active:scale-95"
@@ -5431,10 +5568,10 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                           const nextStatus = inst.status === 'active' ? 'suspended' : 'active';
                                           try {
                                             await updateDoc(doc(db, 'institutions', inst.id), { status: nextStatus });
-                                            alert(`Status institusi "${inst.name}" diubah menjadi: ${nextStatus}`);
+                                            feedback.toast.success(`Status institusi "${inst.name}" diubah menjadi: ${nextStatus}`);
                                           } catch (e) {
                                             console.error('Gagal ubah status institusi:', e);
-                                            alert('Gagal mengubah status institusi.');
+                                            feedback.toast.error('Gagal mengubah status institusi.');
                                           }
                                         }}
                                         className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all active:scale-95 ${
@@ -5449,13 +5586,19 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
 
                                     <button
                                       onClick={async () => {
-                                        if (window.confirm(`Hapus institusi "${inst.name}" secara permanen?`)) {
+                                        const ok = await feedback.confirm({
+                                          title: 'Hapus Institusi',
+                                          message: `Hapus institusi "${inst.name}" secara permanen?`,
+                                          confirmLabel: 'Hapus Permanen',
+                                          tone: 'danger',
+                                        });
+                                        if (ok) {
                                           try {
                                             await deleteDoc(doc(db, 'institutions', inst.id));
-                                            alert(`Institusi "${inst.name}" berhasil dihapus.`);
+                                            feedback.toast.success(`Institusi "${inst.name}" berhasil dihapus.`);
                                           } catch (e) {
                                             console.error('Gagal hapus institusi:', e);
-                                            alert('Gagal menghapus institusi.');
+                                            feedback.toast.error('Gagal menghapus institusi.');
                                           }
                                         }
                                       }}
@@ -5534,8 +5677,14 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                             </td>
                             <td className="px-8 py-6 text-right space-x-2">
                               <button
-                                onClick={() => {
-                                  if (window.confirm(`Setujui transaksi ini dan kirimkan poin ke user?`)) {
+                                onClick={async () => {
+                                  const ok = await feedback.confirm({
+                                    title: 'Setujui Transaksi Flagged',
+                                    message: 'Setujui transaksi ini dan kirimkan poin ke user?',
+                                    confirmLabel: 'Setujui & Kirim Poin',
+                                    tone: 'emerald',
+                                  });
+                                  if (ok) {
                                     handleApproveFlagged(t.id, t.userToken, t.category, t.weight, t.partnerUid);
                                   }
                                 }}
@@ -5723,7 +5872,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                           </div>
                           <div>
                             <div className="flex items-center gap-2 mb-1">
-                              <span className="px-2 py-0.5 bg-blue-100 text-blue-700 rounded-md text-[8px] font-black uppercase tracking-widest">Reward Claim</span>
+                              <span className="px-2 py-0.5 bg-blue-100 text-blue-700 rounded-md text-[10px] font-black uppercase tracking-widest">Reward Claim</span>
                               <span className="text-[10px] text-stone-400 font-bold">{c.date}</span>
                             </div>
                             <h3 className="text-2xl font-display font-bold text-stone-900 mb-1">{c.title}</h3>
@@ -5857,7 +6006,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                               </p>
                             </td>
                             <td className="px-8 py-5">
-                              <span className={`px-3 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest ${
+                              <span className={`px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest ${
                                 isApproved ? 'bg-emerald-100 text-emerald-700' :
                                 isRejected ? 'bg-red-100 text-red-600' :
                                 isFlagged ? 'bg-orange-100 text-orange-700' :
@@ -6044,7 +6193,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                        <Award size={16} />}
                                     </div>
                                     <div className="min-w-0">
-                                      <span className={`text-[9px] font-black uppercase tracking-widest block ${
+                                      <span className={`text-[10px] font-black uppercase tracking-widest block ${
                                         (item.type as any) === 'Hadiah Juara' ? 'text-amber-600' : 'text-stone-400'
                                       }`}>{item.type}</span>
                                       <p className="font-bold text-stone-900 text-xs sm:text-sm truncate max-w-[200px]">{item.title}</p>
@@ -6063,7 +6212,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                         <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0 shadow-xs">
                                           <Award size={18} className="text-amber-500" />
                                         </div>
-                                        <span className="text-[9px] font-black uppercase tracking-wider text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded-md border border-amber-200">
+                                        <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded-md border border-amber-200">
                                           Medali Juara
                                         </span>
                                       </div>
@@ -6102,7 +6251,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                            isLogam ? <Package size={15} /> :
                                            <Camera size={15} />}
                                         </div>
-                                        <span className="text-[9px] font-bold text-stone-400 bg-stone-100 px-2 py-0.5 rounded-md">
+                                        <span className="text-[10px] font-bold text-stone-400 bg-stone-100 px-2 py-0.5 rounded-md">
                                           {item.type === 'Scan AI' ? 'Arsip AI' : 'Arsip'}
                                         </span>
                                       </div>
@@ -6129,7 +6278,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
 
                                 {/* Status */}
                                 <td className="px-6 py-4">
-                                  <span className={`px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-wider ${
+                                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
                                     item.status === 'Success' || item.status === 'Approved' ? 'bg-emerald-100 text-emerald-800' :
                                     item.status === 'Pending' ? 'bg-amber-100 text-amber-800' :
                                     item.status === 'Rejected' ? 'bg-rose-100 text-rose-700' :
@@ -6298,7 +6447,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                             </div>
 
                             <div>
-                              <label className="text-[9px] font-black text-stone-400 uppercase tracking-widest block mb-1">Pertanyaan / Soal</label>
+                              <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Pertanyaan / Soal</label>
                               <input
                                 value={q.question}
                                 onChange={e => {
@@ -6313,7 +6462,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                             <div className="grid grid-cols-2 gap-3">
                               {(['a', 'b', 'c', 'd'] as const).map(opt => (
                                 <div key={opt}>
-                                  <label className="text-[9px] font-black text-stone-400 uppercase tracking-widest block mb-1">Pilihan {opt.toUpperCase()}</label>
+                                  <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Pilihan {opt.toUpperCase()}</label>
                                   <input
                                     value={q.options[opt]}
                                     onChange={e => {
@@ -6332,7 +6481,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
 
                             <div className="grid grid-cols-2 gap-3">
                               <div>
-                                <label className="text-[9px] font-black text-stone-400 uppercase tracking-widest block mb-1">Kunci Jawaban</label>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Kunci Jawaban</label>
                                 <select
                                   value={q.correctAnswer}
                                   onChange={e => {
@@ -6348,7 +6497,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                 </select>
                               </div>
                               <div>
-                                <label className="text-[9px] font-black text-stone-400 uppercase tracking-widest block mb-1">Poin Soal ini</label>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Poin Soal ini</label>
                                 <input
                                   type="number"
                                   value={(q as any).points || 10}
@@ -6434,9 +6583,9 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                             points: 10
                           } as any
                         ]);
-                        alert('Misi berhasil dibuat!');
+                        feedback.toast.success('Misi berhasil dibuat!');
                       } catch (e) {
-                        alert('Gagal membuat misi.');
+                        feedback.toast.error('Gagal membuat misi.');
                       } finally {
                         setSavingMission(false);
                       }
@@ -6468,7 +6617,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                             <div>
                               <h4 className="font-bold text-stone-800">{m.title}</h4>
                               <div className="flex items-center gap-3 mt-1">
-                                <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${
+                                <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${
                                   m.status === 'active' ? 'bg-emerald-100 text-emerald-700' :
                                   m.status === 'expired' ? 'bg-stone-200 text-stone-500' :
                                   'bg-amber-100 text-amber-700'
@@ -6479,9 +6628,16 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                           </div>
                           <button
                             onClick={async () => {
-                              if (!window.confirm('Hapus misi ini?')) return;
+                              const ok = await feedback.confirm({
+                                title: 'Hapus Misi',
+                                message: 'Hapus misi ini?',
+                                confirmLabel: 'Hapus',
+                                tone: 'danger',
+                              });
+                              if (!ok) return;
                               const { updateMissionStatus } = await import('./services/missionService');
                               await updateMissionStatus(m.id, 'expired');
+                              feedback.toast.info('Misi dinonaktifkan.');
                             }}
                             className="p-3 bg-red-50 text-red-500 rounded-2xl hover:bg-red-100 transition-colors"
                           >
@@ -6640,7 +6796,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                   <button
                     disabled={savingArticle || !articleForm.title.trim() || !articleForm.pdfUrl.trim()}
                     onClick={async () => {
-                      if (!articleForm.pdfUrl.trim()) { alert('Masukkan URL PDF Google Drive terlebih dahulu!'); return; }
+                      if (!articleForm.pdfUrl.trim()) { feedback.toast.warning('Masukkan URL PDF Google Drive terlebih dahulu!'); return; }
                       setSavingArticle(true);
                       try {
                         const { uploadArticle } = await import('./services/missionService');
@@ -6664,10 +6820,10 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                           createdAt: new Date().toISOString(),
                         });
                         setArticleForm({ title: '', excerpt: '', author: '', readTime: '3 min', icon: 'Recycle', color: 'emerald', isPublished: true, pdfUrl: '' });
-                        alert('Artikel berhasil disimpan!');
+                        feedback.toast.success('Artikel berhasil disimpan!');
                       } catch (e) {
                         console.error(e);
-                        alert('Gagal menyimpan artikel.');
+                        feedback.toast.error('Gagal menyimpan artikel.');
                       } finally {
                         setSavingArticle(false);
                       }
@@ -6699,7 +6855,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                             <div className="min-w-0">
                               <h4 className="font-bold text-stone-800 truncate">{a.title}</h4>
                               <div className="flex items-center gap-3 mt-1">
-                                <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${
+                                <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${
                                   a.isPublished ? 'bg-emerald-100 text-emerald-700' : 'bg-stone-200 text-stone-500'
                                 }`}>
                                   {a.isPublished ? 'Published' : 'Draft'}
@@ -6724,9 +6880,16 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                             </button>
                             <button
                               onClick={async () => {
-                                if (!window.confirm('Hapus artikel ini?')) return;
+                                const ok = await feedback.confirm({
+                                  title: 'Hapus Artikel',
+                                  message: 'Hapus artikel ini secara permanen?',
+                                  confirmLabel: 'Hapus',
+                                  tone: 'danger',
+                                });
+                                if (!ok) return;
                                 const { deleteArticle } = await import('./services/missionService');
                                 await deleteArticle(a.id);
+                                feedback.toast.info('Artikel berhasil dihapus.');
                               }}
                               className="p-2 bg-red-50 text-red-500 rounded-xl hover:bg-red-100 transition-colors"
                             >
@@ -6847,7 +7010,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                   <span className="text-lg">{p.mission?.icon || '🎯'}</span>
                                   <div>
                                     <p className="font-bold text-stone-800 text-sm">{p.mission?.title}</p>
-                                    <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${
+                                    <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${
                                       p.mission?.type === 'scan' ? 'bg-emerald-100 text-emerald-700' :
                                       p.mission?.type === 'read_article' ? 'bg-purple-100 text-purple-700' :
                                       p.mission?.type === 'photo_proof' ? 'bg-orange-100 text-orange-700' :
@@ -6892,7 +7055,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                 </div>
                               </td>
                               <td className="px-6 py-5">
-                                <span className={`px-3 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest ${
+                                <span className={`px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest ${
                                   p.claimed ? 'bg-emerald-100 text-emerald-700' :
                                   p.completed ? 'bg-amber-100 text-amber-700' :
                                   'bg-stone-100 text-stone-500'
@@ -6916,7 +7079,9 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -20 }}
               >
-                <RewardManagement />
+                <Suspense fallback={<LazyFallback />}>
+                  <RewardManagement />
+                </Suspense>
               </motion.div>
             )}
 
@@ -6939,7 +7104,9 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                     </div>
                   </div>
                 </div>
-                <LeaderboardRewardSettings />
+                <Suspense fallback={<LazyFallback />}>
+                  <LeaderboardRewardSettings />
+                </Suspense>
               </motion.div>
             )}
 
@@ -7035,7 +7202,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                           {filteredErrorLogs.map((log: any) => (
                             <tr key={log.id} className="hover:bg-stone-50/50 transition-colors">
                               <td className="px-6 py-4">
-                                <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border ${
+                                <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border ${
                                   log.severity === 'CRITICAL' ? 'bg-red-100 text-red-600 border-red-200' :
                                   log.severity === 'ERROR' ? 'bg-orange-100 text-orange-600 border-orange-200' :
                                   log.severity === 'WARNING' ? 'bg-amber-100 text-amber-600 border-amber-200' :
@@ -7063,7 +7230,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                 <span className="text-xs font-black text-stone-800">{log.count || 1}</span>
                               </td>
                               <td className="px-6 py-4">
-                                <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border ${
+                                <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border ${
                                   log.status === 'fixed' ? 'bg-emerald-100 text-emerald-600 border-emerald-200' :
                                   log.status === 'acknowledged' ? 'bg-blue-100 text-blue-600 border-blue-200' :
                                   'bg-red-100 text-red-600 border-red-200'
@@ -7391,7 +7558,7 @@ const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                       <div key={p.id} className="bg-stone-50 rounded-2xl p-4 border border-stone-200/80 space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <h4 className="font-bold text-sm text-stone-900">{p.name}</h4>
-                          <span className={`px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border ${
+                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
                             p.status === 'approved' ? 'bg-emerald-100 text-emerald-700 border-emerald-200' :
                             p.status === 'suspended' ? 'bg-stone-200 text-stone-600 border-stone-300' :
                             'bg-amber-100 text-amber-700 border-amber-200'
@@ -7865,7 +8032,7 @@ const ReadingTimer = ({
         {!done && (
           <div className="text-right">
             <p className="text-lg font-display font-black text-purple-700">{mm}:{ss}</p>
-            <p className="text-[9px] text-purple-400 font-bold uppercase tracking-widest">tersisa</p>
+            <p className="text-[10px] text-purple-400 font-bold uppercase tracking-widest">tersisa</p>
           </div>
         )}
       </div>
@@ -7996,9 +8163,16 @@ const ReadingTimer = ({
     saveUserData({ ...userData, notifications: updatedNotifications });
   };
 
-  const handleClearAllNotifications = () => {
-    if (window.confirm('Apakah Anda yakin ingin menghapus semua riwayat notifikasi?')) {
+  const handleClearAllNotifications = async () => {
+    const ok = await feedback.confirm({
+      title: 'Hapus Semua Notifikasi',
+      message: 'Apakah Anda yakin ingin menghapus semua riwayat notifikasi?',
+      confirmLabel: 'Hapus Semua',
+      tone: 'danger',
+    });
+    if (ok) {
       saveUserData({ ...userData, notifications: [] });
+      feedback.toast.info('Semua riwayat notifikasi dihapus.');
     }
   };
 
@@ -8127,7 +8301,7 @@ const ReadingTimer = ({
     });
 
     setSelectedWaste({});
-    alert("Pengajuan setoran berhasil dikirim! Mohon tunggu verifikasi dari Admin untuk mendapatkan NeuroPoints.");
+    feedback.toast.success("Pengajuan setoran berhasil dikirim! Mohon tunggu verifikasi dari Admin untuk mendapatkan NeuroPoints.");
     setState('main');
   };
 
@@ -8142,7 +8316,7 @@ const ReadingTimer = ({
       if (snapOnce.exists()) {
         const data = snapOnce.data() as UserData;
         if (data.isBanned) {
-          alert("Akun Anda telah ditangguhkan oleh Admin karena pelanggaran kebijakan.");
+          feedback.toast.error("Akun Anda telah ditangguhkan oleh Admin karena pelanggaran kebijakan.");
           await signOut(auth);
           authHandledRef.current = false;
           setState('login');
@@ -8213,7 +8387,7 @@ const ReadingTimer = ({
       }
     } catch (error: any) {
       console.error("Login failed:", error?.code, error?.message);
-      alert("Gagal login dengan Google. Error: " + (error?.code || error?.message || 'Unknown'));
+      feedback.toast.error("Gagal login dengan Google. Error: " + (error?.code || error?.message || 'Unknown'));
     }
   };
 
@@ -8221,7 +8395,7 @@ const ReadingTimer = ({
     const idTrim = identifier.trim();
     const passTrim = pass;
     if (!idTrim || !passTrim) {
-      alert('Silakan masukkan Email / Username dan Password!');
+      feedback.toast.warning('Silakan masukkan Email / Username dan Password!');
       return false;
     }
 
@@ -8247,15 +8421,15 @@ const ReadingTimer = ({
         const partnerDoc = snapPartner.docs[0];
         const partnerData = partnerDoc.data();
         if (!partnerData.password) {
-          alert('Akun partner ini belum memiliki password. Silakan gunakan opsi "Atur Password".');
+          feedback.toast.warning('Akun partner ini belum memiliki password. Silakan gunakan opsi "Atur Password".');
           return false;
         }
         if (partnerData.password !== passTrim) {
-          alert('Password partner salah!');
+          feedback.toast.error('Password partner salah!');
           return false;
         }
         if (partnerData.status !== 'approved') {
-          alert('Akun partner belum disetujui oleh admin institusi/admin pusat.');
+          feedback.toast.warning('Akun partner belum disetujui oleh admin institusi/admin pusat.');
           return false;
         }
         setPartnerData({ id: partnerDoc.id, ...partnerData });
@@ -8276,7 +8450,7 @@ const ReadingTimer = ({
         if (userDoc) {
           const uData = userDoc.data() as any;
           if (uData.password !== passTrim) {
-            alert('Password institution admin salah!');
+            feedback.toast.error('Password institution admin salah!');
             return false;
           }
           const instId = uData.institutionId;
@@ -8286,11 +8460,11 @@ const ReadingTimer = ({
             if (instSnap.exists()) {
               const instData = instSnap.data() as any;
               if (instData.approvalStatus === 'pending') {
-                alert('Institusi Anda belum disetujui oleh Admin. Silakan tunggu proses verifikasi.');
+                feedback.toast.warning('Institusi Anda belum disetujui oleh Admin. Silakan tunggu proses verifikasi.');
                 return false;
               }
               if (instData.approvalStatus === 'rejected') {
-                alert('Institusi Anda telah ditolak oleh Admin.');
+                feedback.toast.error('Institusi Anda telah ditolak oleh Admin.');
                 return false;
               }
             }
@@ -8305,7 +8479,7 @@ const ReadingTimer = ({
       console.warn('Check institution admin login error:', err);
     }
 
-    alert('Email/Username atau password tidak cocok, atau akun belum terdaftar sebagai pengelola!');
+    feedback.toast.error('Email/Username atau password tidak cocok, atau akun belum terdaftar sebagai pengelola!');
     return false;
   };
 
@@ -8314,7 +8488,7 @@ const ReadingTimer = ({
     const adminPass = import.meta.env.VITE_ADMIN_PASS || 'DaurUlangSampahmu';
 
     if (u !== adminUser || p !== adminPass) {
-      alert('Username atau password salah!');
+      feedback.toast.error('Username atau password salah!');
       return;
     }
 
@@ -8326,7 +8500,7 @@ const ReadingTimer = ({
     const superAdminPass = import.meta.env.VITE_SUPER_ADMIN_PASS || 'SuperAdmin123!';
 
     if (email !== superAdminEmail || password !== superAdminPass) {
-      alert('Email atau password super admin salah!');
+      feedback.toast.error('Email atau password super admin salah!');
       return;
     }
 
@@ -8340,20 +8514,20 @@ const ReadingTimer = ({
       const snap = await getDocs(q);
 
       if (snap.empty) {
-        alert('Akun institution admin tidak ditemukan.');
+        feedback.toast.error('Akun institution admin tidak ditemukan.');
         return;
       }
 
       const userDoc = snap.docs.find((d) => d.data().role === 'institution_admin');
       if (!userDoc) {
-        alert('Akun ini bukan institution admin.');
+        feedback.toast.error('Akun ini bukan institution admin.');
         return;
       }
 
       const userData = userDoc.data() as any;
 
       if (userData.password !== password) {
-        alert('Password salah!');
+        feedback.toast.error('Password salah!');
         return;
       }
 
@@ -8364,11 +8538,11 @@ const ReadingTimer = ({
         if (instSnap.exists()) {
           const instData = instSnap.data() as any;
           if (instData.approvalStatus === 'pending') {
-            alert('Institusi Anda belum disetujui oleh Super Admin. Silakan tunggu proses verifikasi.');
+            feedback.toast.warning('Institusi Anda belum disetujui oleh Super Admin. Silakan tunggu proses verifikasi.');
             return;
           }
           if (instData.approvalStatus === 'rejected') {
-            alert('Institusi Anda telah ditolak oleh Super Admin. Silakan hubungi Super Admin untuk informasi lebih lanjut.');
+            feedback.toast.error('Institusi Anda telah ditolak oleh Super Admin. Silakan hubungi Super Admin untuk informasi lebih lanjut.');
             return;
           }
         }
@@ -8379,14 +8553,14 @@ const ReadingTimer = ({
       setState('institution_admin_dashboard');
     } catch (e) {
       console.error('Login institution admin failed:', e);
-      alert('Gagal login sebagai institution admin.');
+      feedback.toast.error('Gagal login sebagai institution admin.');
     }
   };
 
   const handleInstAdminRegister = async (email: string, password: string, name: string, type: string, address: string, phone: string): Promise<boolean> => {
     try {
       if (!email || !password || !name || !address) {
-        alert('Semua field wajib harus diisi!');
+        feedback.toast.warning('Semua field wajib harus diisi!');
         return false;
       }
 
@@ -8399,7 +8573,7 @@ const ReadingTimer = ({
       if (!existingSnap.empty) {
         const existingData = existingSnap.docs[0].data() as any;
         if (existingData.role === 'institution_admin') {
-          alert('Email ini sudah terdaftar sebagai institution admin!');
+          feedback.toast.error('Email ini sudah terdaftar sebagai institution admin!');
           return false;
         }
         await deleteDoc(existingSnap.docs[0].ref);
@@ -8461,11 +8635,11 @@ const ReadingTimer = ({
       });
       await Promise.all(notifPromises);
 
-      alert('Pendaftaran institusi berhasil! Data Anda akan diverifikasi oleh Super Admin. Setelah disetujui, Anda bisa login.');
+      feedback.toast.success('Pendaftaran institusi berhasil! Data Anda akan diverifikasi oleh Super Admin. Setelah disetujui, Anda bisa login.');
       return true;
     } catch (e) {
       console.error('Register institution admin failed:', e);
-      alert('Gagal mendaftar sebagai institution admin.');
+      feedback.toast.error('Gagal mendaftar sebagai institution admin.');
       return false;
     }
   };
@@ -8476,7 +8650,7 @@ const ReadingTimer = ({
       const snap = await getDocs(q);
 
       if (snap.empty) {
-        alert('Akun partner tidak ditemukan.');
+        feedback.toast.error('Akun partner tidak ditemukan.');
         return;
       }
 
@@ -8484,17 +8658,17 @@ const ReadingTimer = ({
       const partnerData = partnerDoc.data();
 
       if (!partnerData.password) {
-        alert('Akun partner ini belum memiliki password. Akun ini dibuat sebelum sistem password diaktifkan. Silakan klik "Atur Password" di bawah form login untuk membuat password baru.');
+        feedback.toast.warning('Akun partner ini belum memiliki password. Akun ini dibuat sebelum sistem password diaktifkan. Silakan klik "Atur Password" di bawah form login untuk membuat password baru.');
         return;
       }
 
       if (partnerData.password !== password) {
-        alert('Password salah!');
+        feedback.toast.error('Password salah!');
         return;
       }
 
       if (partnerData.status !== 'approved') {
-        alert('Akun partner belum disetujui oleh admin institusi.');
+        feedback.toast.warning('Akun partner belum disetujui oleh admin institusi.');
         return;
       }
 
@@ -8502,7 +8676,7 @@ const ReadingTimer = ({
       setState('partner_dashboard');
     } catch (e) {
       console.error('Partner login failed:', e);
-      alert('Gagal login sebagai partner.');
+      feedback.toast.error('Gagal login sebagai partner.');
     }
   };
 
@@ -8739,7 +8913,7 @@ const ReadingTimer = ({
 
       // Handle non-waste items - don't award points
       if (analysis.isNotWaste || analysis.category === 'Bukan Sampah') {
-        alert(`🚫 Item ini bukan sampah: ${analysis.name}. Tidak mendapatkan poin.`);
+        feedback.toast.warning(`Item ini bukan sampah: ${analysis.name}. Tidak mendapatkan poin.`);
         setState('main');
         return;
       }
@@ -8833,7 +9007,7 @@ const ReadingTimer = ({
 
       if (errorMsg.includes('BUKAN_SAMPAH')) {
         const cleanMsg = errorMsg.replace('BUKAN_SAMPAH:', '').trim();
-        alert(`🚫 ${cleanMsg}`);
+        feedback.toast.warning(cleanMsg);
         setState('main');
         return;
       }
@@ -8863,7 +9037,7 @@ const ReadingTimer = ({
       const userFriendlyError = errorMsg.toLowerCase().includes('image input')
         ? 'Model gambar sedang tidak dapat digunakan. Coba ambil foto ulang atau pilih gambar lain.'
         : errorMsg;
-      alert(`Gagal memindai gambar: ${userFriendlyError}`);
+      feedback.toast.error(`Gagal memindai gambar: ${userFriendlyError}`);
       setState('main');
     } finally {
       setLoading(false);
@@ -8878,9 +9052,16 @@ const ReadingTimer = ({
     saveUserData({ ...userData, scanHistory: newHistory });
   };
 
-  const clearAllScanHistory = () => {
-    if (!window.confirm("Apakah Anda yakin ingin menghapus semua riwayat scan sampah? Tindakan ini tidak dapat dibatalkan.")) return;
+  const clearAllScanHistory = async () => {
+    const ok = await feedback.confirm({
+      title: 'Hapus Riwayat Scan',
+      message: 'Apakah Anda yakin ingin menghapus semua riwayat scan sampah? Tindakan ini tidak dapat dibatalkan.',
+      confirmLabel: 'Hapus Semua',
+      tone: 'danger',
+    });
+    if (!ok) return;
     saveUserData({ ...userData, scanHistory: [] });
+    feedback.toast.info('Semua riwayat scan telah dihapus.');
   };
 
   const resetScanner = () => {
@@ -8927,7 +9108,7 @@ const ReadingTimer = ({
         stack: e instanceof Error ? e.stack : undefined,
         metadata: { rewardTitle: offer.title, points: offer.points }
       });
-      alert('Gagal mengajukan klaim: ' + e.message);
+      feedback.toast.error('Gagal mengajukan klaim: ' + e.message);
       return;
     }
 
@@ -8942,9 +9123,9 @@ const ReadingTimer = ({
     window.open(instagramUrl, '_blank');
     const plainMessage = `Halo Admin NeuroCycle! Saya ingin menukarkan poin saya. Hadiah: ${offer.title} | Poin: ${offer.points} NP | ID Klaim: ${newClaim.id} | Email: ${userData.email}. Mohon konfirmasi. Terima kasih!`;
     navigator.clipboard.writeText(plainMessage).then(() => {
-      alert(`✅ Klaim berhasil diajukan!\n\nPesan sudah disalin ke clipboard.\nInstagram DM admin sudah terbuka — paste pesan tersebut untuk konfirmasi klaim kamu.\n\nID Klaim: ${newClaim.id}`);
+      feedback.toast.success(`Klaim diajukan (ID: ${newClaim.id}) & pesan disalin ke clipboard. Silakan paste di DM Instagram @neurocycle.id.`);
     }).catch(() => {
-      alert(`✅ Klaim berhasil diajukan!\n\nSilakan DM Instagram @neurocycle.id dengan menyebutkan:\n- Hadiah: ${offer.title}\n- ID Klaim: ${newClaim.id}\n- Email: ${userData.email}`);
+      feedback.toast.success(`Klaim berhasil diajukan (ID: ${newClaim.id}). Silakan DM Instagram @neurocycle.id.`);
     });
   };
 
@@ -8952,8 +9133,14 @@ const ReadingTimer = ({
 
   if (isInitializing) {
     return (
-      <div className="min-h-screen bg-stone-900 flex items-center justify-center">
-        <Loader2 className="animate-spin text-emerald-500" size={48} />
+      <div className="min-h-screen bg-stone-900 flex items-center justify-center p-6">
+        <div className="w-full max-w-sm space-y-4 text-center">
+          <div className="w-16 h-16 rounded-3xl bg-emerald-500/20 border border-emerald-500/30 mx-auto animate-pulse flex items-center justify-center">
+            <Loader2 className="animate-spin text-emerald-400" size={28} />
+          </div>
+          <div className="h-4 w-44 bg-stone-800 rounded-full mx-auto animate-pulse" />
+          <div className="h-3 w-64 bg-stone-800/70 rounded-full mx-auto animate-pulse" />
+        </div>
       </div>
     );
   }
@@ -8991,7 +9178,13 @@ const ReadingTimer = ({
           onShowQR={() => setShowUserQR(true)}
           onShowNotifications={() => setShowNotifications(true)}
           onLogout={async () => {
-            if (window.confirm("Apakah anda yakin ingin keluar dari aplikasi?")) {
+            const ok = await feedback.confirm({
+              title: 'Keluar Aplikasi',
+              message: 'Apakah Anda yakin ingin keluar dari aplikasi?',
+              confirmLabel: 'Keluar',
+              tone: 'danger',
+            });
+            if (ok) {
               await handleLogout();
             }
           }}
@@ -9017,7 +9210,13 @@ const ReadingTimer = ({
           <div className="fixed inset-0 z-50 overflow-y-auto bg-stone-50">
             <AdminDashboard
               onLogout={async () => {
-                if (window.confirm("Apakah anda yakin ingin logout dari panel Admin?")) {
+                const ok = await feedback.confirm({
+                  title: 'Logout Admin',
+                  message: 'Apakah Anda yakin ingin logout dari panel Admin?',
+                  confirmLabel: 'Logout',
+                  tone: 'danger',
+                });
+                if (ok) {
                   await handleLogout();
                 }
               }}
@@ -9028,7 +9227,13 @@ const ReadingTimer = ({
           <div className="fixed inset-0 z-50 overflow-y-auto bg-stone-50">
             <AdminDashboard
               onLogout={async () => {
-                if (window.confirm("Apakah anda yakin ingin logout dari Dashboard Admin?")) {
+                const ok = await feedback.confirm({
+                  title: 'Logout Admin',
+                  message: 'Apakah Anda yakin ingin logout dari Dashboard Admin?',
+                  confirmLabel: 'Logout',
+                  tone: 'danger',
+                });
+                if (ok) {
                   await handleLogout();
                 }
               }}
@@ -9037,25 +9242,35 @@ const ReadingTimer = ({
         )}
         {state === 'institution_admin_dashboard' && (
           <div className="fixed inset-0 z-50 overflow-y-auto bg-stone-50">
-            <InstitutionAdminDashboard
-              adminUserId={instAdminId}
-              onLogout={async () => {
-                if (window.confirm("Apakah anda yakin ingin logout dari panel Institution Admin?")) {
-                  await handleLogout();
-                }
-              }}
-            />
+            <Suspense fallback={<LazyFallback />}>
+              <InstitutionAdminDashboard
+                adminUserId={instAdminId}
+                onLogout={async () => {
+                  const ok = await feedback.confirm({
+                    title: 'Logout Institution Admin',
+                    message: 'Apakah Anda yakin ingin logout dari panel Institution Admin?',
+                    confirmLabel: 'Logout',
+                    tone: 'danger',
+                  });
+                  if (ok) {
+                    await handleLogout();
+                  }
+                }}
+              />
+            </Suspense>
           </div>
         )}
         {state === 'partner_dashboard' && partnerData && (
           <div className="fixed inset-0 z-[100] overflow-y-auto bg-stone-50">
-            <PartnerDashboard
-              partnerId={partnerData.id}
-              onClose={() => {
-                setPartnerData(null);
-                setState('login');
-              }}
-            />
+            <Suspense fallback={<LazyFallback />}>
+              <PartnerDashboard
+                partnerId={partnerData.id}
+                onClose={() => {
+                  setPartnerData(null);
+                  setState('login');
+                }}
+              />
+            </Suspense>
           </div>
         )}
         {state === 'scan_options' && (
@@ -9228,7 +9443,8 @@ const ReadingTimer = ({
                 <div className="flex gap-2">
                   <button
                     onClick={() => setShowNotifications(true)}
-                    className="relative p-3 bg-white rounded-2xl border border-stone-100 shadow-sm active:scale-95 transition-transform"
+                    aria-label="Buka notifikasi"
+                    className="relative p-3 bg-white rounded-2xl border border-stone-100 shadow-sm active:scale-95 transition-transform cursor-pointer"
                   >
                     <Bell size={18} className="text-stone-400" />
                     {userData.notifications.filter(n => !n.isRead).length > 0 && (
@@ -9236,9 +9452,16 @@ const ReadingTimer = ({
                     )}
                   </button>
                   <button
-                    onClick={() => {
-                      if (window.confirm("Apakah anda yakin ingin keluar dari aplikasi?")) {
-                        handleLogout();
+                    aria-label="Keluar dari aplikasi"
+                    onClick={async () => {
+                      const ok = await feedback.confirm({
+                        title: 'Keluar Aplikasi',
+                        message: 'Apakah Anda yakin ingin keluar dari aplikasi?',
+                        confirmLabel: 'Keluar',
+                        tone: 'danger',
+                      });
+                      if (ok) {
+                        await handleLogout();
                       }
                     }}
                     className="flex items-center gap-2 px-3 py-2 bg-red-50 rounded-2xl border border-red-100 shadow-sm active:scale-95 transition-transform"
@@ -9557,7 +9780,11 @@ const ReadingTimer = ({
           </motion.div>
         )}
 
-        {state === 'map' && <MapContainer onClose={() => setState('main')} />}
+        {state === 'map' && (
+          <Suspense fallback={<LazyFallback />}>
+            <MapContainer onClose={() => setState('main')} />
+          </Suspense>
+        )}
 
         {state === 'education_list' && (
           <EducationList
@@ -9598,7 +9825,7 @@ const ReadingTimer = ({
                 {/* Badge misi jika dari misi */}
                 {missionArticleContext ? (
                   <div className="px-3 py-1.5 bg-purple-100 rounded-xl">
-                    <p className="text-[9px] font-black text-purple-600 uppercase tracking-widest">Misi Aktif</p>
+                    <p className="text-[10px] font-black text-purple-600 uppercase tracking-widest">Misi Aktif</p>
                   </div>
                 ) : <div className="w-10" />}
               </div>
@@ -9720,12 +9947,14 @@ const ReadingTimer = ({
           />
         )}
         {state === 'leaderboard' && (
-          <LeaderboardView
-            currentUser={userData}
-            onBack={() => setState('main')}
-            onOpenAchievements={() => setShowAchievementModal(true)}
-            onUpdateUserData={(updated) => saveUserData(updated)}
-          />
+          <Suspense fallback={<LazyFallback />}>
+            <LeaderboardView
+              currentUser={userData}
+              onBack={() => setState('main')}
+              onOpenAchievements={() => setShowAchievementModal(true)}
+              onUpdateUserData={(updated) => saveUserData(updated)}
+            />
+          </Suspense>
         )}
         {state === 'result' && result && (
           <motion.div
@@ -9774,7 +10003,7 @@ const ReadingTimer = ({
 
                   {/* Glassmorphic Caption Terdeteksi di bagian bawah foto */}
                   <div className="absolute inset-x-3 bottom-3 bg-stone-950/85 backdrop-blur-md rounded-2xl p-3 border border-white/15 text-white">
-                    <p className="text-[9px] font-black uppercase tracking-widest text-emerald-400 mb-0.5">Objek Terdeteksi</p>
+                    <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400 mb-0.5">Objek Terdeteksi</p>
                     <p className="text-base sm:text-lg font-display font-bold text-white leading-tight drop-shadow-sm">{result.name}</p>
                   </div>
                 </div>
@@ -9950,71 +10179,75 @@ const ReadingTimer = ({
         )}
 
         {state === 'daily_missions' && user && (
-          <DailyMissions
-            userId={user.uid}
-            userEmail={userData.email || user.email || ''}
-            displayName={userData.displayName || user.displayName || 'User'}
-            userPoints={userData.points}
-            scanCountToday={(() => {
-              const now = new Date();
-              const day = now.getDate();
-              const month = now.getMonth() + 1;
-              const year = now.getFullYear();
-              return userData.scanHistory?.filter(s => {
-                // format date: "D/M/YYYY" atau "DD/MM/YYYY"
-                const parts = s.date.split(' ')[0].replace(',','').split('/');
-                return parseInt(parts[0]) === day &&
-                       parseInt(parts[1]) === month &&
-                       parseInt(parts[2]) === year;
-              }).length || 0;
-            })()}
-            hasLoggedInToday={userData.lastLogin === new Date().toDateString()}
-            depositApprovedToday={(() => {
-              const now = new Date();
-              const day = now.getDate();
-              const month = now.getMonth() + 1;
-              const year = now.getFullYear();
-              return userData.depositHistory?.some(d => {
-                if (d.status !== 'Approved') return false;
-                // format date: "D/M/YYYY, HH.MM.SS" atau "DD/MM/YYYY HH.MM.SS"
-                const parts = d.date.split(' ')[0].replace(',', '').split('/');
-                return parseInt(parts[0]) === day &&
-                       parseInt(parts[1]) === month &&
-                       parseInt(parts[2]) === year;
-              }) || false;
-            })()}
-            onBack={() => setState('main')}
-            onGoToArticles={(mission, progress) => {
-              setMissionArticleContext({ mission, progress });
-              setState('education_list');
-            }}
-            onGoToDeposit={() => setState('waste_bank_list')}
-            onGoToQuiz={(mission) => {
-              setQuizMissionContext(mission);
-              setState('quiz');
-            }}
-            onScanCamera={() => {
-              setPrevState('daily_missions');
-              fileInputRef.current?.click();
-            }}
-            onScanGallery={() => {
-              setPrevState('daily_missions');
-              galleryInputRef.current?.click();
-            }}
-            onPointsUpdated={(newPoints) => saveUserData({ ...userData, points: newPoints })}
-            isDesktop={isDesktop}
-          />
+          <Suspense fallback={<LazyFallback />}>
+            <DailyMissions
+              userId={user.uid}
+              userEmail={userData.email || user.email || ''}
+              displayName={userData.displayName || user.displayName || 'User'}
+              userPoints={userData.points}
+              scanCountToday={(() => {
+                const now = new Date();
+                const day = now.getDate();
+                const month = now.getMonth() + 1;
+                const year = now.getFullYear();
+                return userData.scanHistory?.filter(s => {
+                  // format date: "D/M/YYYY" atau "DD/MM/YYYY"
+                  const parts = s.date.split(' ')[0].replace(',','').split('/');
+                  return parseInt(parts[0]) === day &&
+                         parseInt(parts[1]) === month &&
+                         parseInt(parts[2]) === year;
+                }).length || 0;
+              })()}
+              hasLoggedInToday={userData.lastLogin === new Date().toDateString()}
+              depositApprovedToday={(() => {
+                const now = new Date();
+                const day = now.getDate();
+                const month = now.getMonth() + 1;
+                const year = now.getFullYear();
+                return userData.depositHistory?.some(d => {
+                  if (d.status !== 'Approved') return false;
+                  // format date: "D/M/YYYY, HH.MM.SS" atau "DD/MM/YYYY HH.MM.SS"
+                  const parts = d.date.split(' ')[0].replace(',', '').split('/');
+                  return parseInt(parts[0]) === day &&
+                         parseInt(parts[1]) === month &&
+                         parseInt(parts[2]) === year;
+                }) || false;
+              })()}
+              onBack={() => setState('main')}
+              onGoToArticles={(mission, progress) => {
+                setMissionArticleContext({ mission, progress });
+                setState('education_list');
+              }}
+              onGoToDeposit={() => setState('waste_bank_list')}
+              onGoToQuiz={(mission) => {
+                setQuizMissionContext(mission);
+                setState('quiz');
+              }}
+              onScanCamera={() => {
+                setPrevState('daily_missions');
+                fileInputRef.current?.click();
+              }}
+              onScanGallery={() => {
+                setPrevState('daily_missions');
+                galleryInputRef.current?.click();
+              }}
+              onPointsUpdated={(newPoints) => saveUserData({ ...userData, points: newPoints })}
+              isDesktop={isDesktop}
+            />
+          </Suspense>
         )}
 
         {state === 'quiz' && quizMissionContext && user && (
-          <QuizScreen
-            mission={quizMissionContext}
-            userId={user.uid}
-            userPoints={userData.points}
-            onBack={() => setState('daily_missions')}
-            onHome={() => setState('main')}
-            onPointsUpdated={(newPoints) => saveUserData({ ...userData, points: newPoints })}
-          />
+          <Suspense fallback={<LazyFallback />}>
+            <QuizScreen
+              mission={quizMissionContext}
+              userId={user.uid}
+              userPoints={userData.points}
+              onBack={() => setState('daily_missions')}
+              onHome={() => setState('main')}
+              onPointsUpdated={(newPoints) => saveUserData({ ...userData, points: newPoints })}
+            />
+          </Suspense>
         )}
       </AnimatePresence>
 
@@ -10171,72 +10404,74 @@ const ReadingTimer = ({
         )}
       </AnimatePresence>
 
-      <AnimatePresence>
-        {showUserQR && (
-          <UserQR
-            uid={user?.uid}
-            qrToken={userData.qrToken}
-            onClose={() => setShowUserQR(false)}
-          />
-        )}
-      </AnimatePresence>
+      <Suspense fallback={null}>
+        <AnimatePresence>
+          {showUserQR && (
+            <UserQR
+              uid={user?.uid}
+              qrToken={userData.qrToken}
+              onClose={() => setShowUserQR(false)}
+            />
+          )}
+        </AnimatePresence>
 
-      <AnimatePresence>
-        {showPartnerOnboard && (
-          <PartnerOnboarding
-            uid={user?.uid}
-            onClose={() => setShowPartnerOnboard(false)}
-          />
-        )}
-      </AnimatePresence>
+        <AnimatePresence>
+          {showPartnerOnboard && (
+            <PartnerOnboarding
+              uid={user?.uid}
+              onClose={() => setShowPartnerOnboard(false)}
+            />
+          )}
+        </AnimatePresence>
 
-      <AnimatePresence>
-        {showPartnerDashboard && (
-          <PartnerDashboard
-            uid={user?.uid}
-            onClose={() => setShowPartnerDashboard(false)}
-          />
-        )}
-      </AnimatePresence>
+        <AnimatePresence>
+          {showPartnerDashboard && (
+            <PartnerDashboard
+              uid={user?.uid}
+              onClose={() => setShowPartnerDashboard(false)}
+            />
+          )}
+        </AnimatePresence>
 
-      <AnimatePresence>
-        {showPartnerTx && (
-          <PartnerTransactionSubmit
-            partnerUid={user?.uid}
-            onClose={() => setShowPartnerTx(false)}
-            onDone={() => { setShowPartnerTx(false); setState('user_dashboard'); }}
-          />
-        )}
-        {showUserDeposit && (
-          <UserDepositSubmit
-            currentUserQr={userData.qrToken}
-            userUid={user?.uid}
-            userData={userData}
-            onClose={() => setShowUserDeposit(false)}
-          />
-        )}
-      </AnimatePresence>
+        <AnimatePresence>
+          {showPartnerTx && (
+            <PartnerTransactionSubmit
+              partnerUid={user?.uid}
+              onClose={() => setShowPartnerTx(false)}
+              onDone={() => { setShowPartnerTx(false); setState('user_dashboard'); }}
+            />
+          )}
+          {showUserDeposit && (
+            <UserDepositSubmit
+              currentUserQr={userData.qrToken}
+              userUid={user?.uid}
+              userData={userData}
+              onClose={() => setShowUserDeposit(false)}
+            />
+          )}
+        </AnimatePresence>
 
-      {/* Partner Self-Submit Modal */}
-      <AnimatePresence>
-        {showPartnerSelfSubmit && (
-          <PartnerSelfSubmit
-            onClose={() => setShowPartnerSelfSubmit(false)}
-            onSuccess={() => setShowPartnerSelfSubmit(false)}
-          />
-        )}
-      </AnimatePresence>
+        {/* Partner Self-Submit Modal */}
+        <AnimatePresence>
+          {showPartnerSelfSubmit && (
+            <PartnerSelfSubmit
+              onClose={() => setShowPartnerSelfSubmit(false)}
+              onSuccess={() => setShowPartnerSelfSubmit(false)}
+            />
+          )}
+        </AnimatePresence>
 
-      {/* Institution Register Modal */}
-      <AnimatePresence>
-        {showInstRegisterModal && (
-          <InstitutionRegisterModal
-            onClose={() => setShowInstRegisterModal(false)}
-            onRegister={handleInstAdminRegister}
-            onSuccess={() => setShowInstRegisterModal(false)}
-          />
-        )}
-      </AnimatePresence>
+        {/* Institution Register Modal */}
+        <AnimatePresence>
+          {showInstRegisterModal && (
+            <InstitutionRegisterModal
+              onClose={() => setShowInstRegisterModal(false)}
+              onRegister={handleInstAdminRegister}
+              onSuccess={() => setShowInstRegisterModal(false)}
+            />
+          )}
+        </AnimatePresence>
+      </Suspense>
 
       <AnimatePresence>
         {showNotifications && (
@@ -10316,16 +10551,18 @@ const ReadingTimer = ({
       </AnimatePresence>
 
       {/* Leaderboard Achievement Showcase Modal */}
-      <AchievementModal
-        isOpen={showAchievementModal}
-        onClose={() => setShowAchievementModal(false)}
-        userBadges={userData.badges || []}
-        userName={userData.displayName || 'Pemilah'}
-        onOpenLeaderboard={() => {
-          setShowAchievementModal(false);
-          setState('leaderboard');
-        }}
-      />
+      <Suspense fallback={null}>
+        <AchievementModal
+          isOpen={showAchievementModal}
+          onClose={() => setShowAchievementModal(false)}
+          userBadges={userData.badges || []}
+          userName={userData.displayName || 'Pemilah'}
+          onOpenLeaderboard={() => {
+            setShowAchievementModal(false);
+            setState('leaderboard');
+          }}
+        />
+      </Suspense>
 
       {/* NeuroBot Chatbot */}
       {state !== 'login' && 

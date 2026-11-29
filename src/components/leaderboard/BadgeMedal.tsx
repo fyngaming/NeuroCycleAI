@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'framer-motion';
+import { motion } from 'motion/react';
 import { Camera, Recycle, Brain, Sparkles, Lock, Trophy } from 'lucide-react';
 
 export type BadgeCategory = 'scanner' | 'collector' | 'quiz';
@@ -130,7 +130,7 @@ export const BadgeMedal: React.FC<BadgeMedalProps> = ({
 
   // Dimensions
   const sizeMap = {
-    sm: { box: 'w-14 h-16', outerCircle: 'w-12 h-12', iconSize: 16, ribbonH: 'h-4', textSize: 'text-[9px]' },
+    sm: { box: 'w-14 h-16', outerCircle: 'w-12 h-12', iconSize: 16, ribbonH: 'h-4', textSize: 'text-[10px]' },
     md: { box: 'w-24 h-28', outerCircle: 'w-20 h-20', iconSize: 24, ribbonH: 'h-6', textSize: 'text-xs' },
     lg: { box: 'w-32 h-36', outerCircle: 'w-28 h-28', iconSize: 34, ribbonH: 'h-8', textSize: 'text-sm' },
     xl: { box: 'w-44 h-48', outerCircle: 'w-36 h-36', iconSize: 44, ribbonH: 'h-10', textSize: 'text-base' }
@@ -290,11 +290,11 @@ export const BadgeMedal: React.FC<BadgeMedalProps> = ({
           <h5 className={`font-display font-black text-xs leading-tight ${isLocked ? 'text-stone-400' : 'text-stone-800'}`}>
             {info.name}
           </h5>
-          <p className="text-[9px] text-stone-500 font-medium line-clamp-1 mt-0.5">
+          <p className="text-[10px] text-stone-500 font-medium line-clamp-1 mt-0.5">
             {info.title}
           </p>
           {awardedDate && (
-            <span className="inline-block mt-1 text-[8px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
+            <span className="inline-block mt-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
               Diraih: {awardedDate}
             </span>
           )}

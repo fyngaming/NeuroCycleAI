@@ -135,23 +135,23 @@ export const ArticleList: React.FC<ArticleListProps> = ({
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
                   {isNew && (
-                    <span className="px-2 py-0.5 bg-emerald-500 text-white rounded-full text-[8px] font-black uppercase tracking-widest">Baru</span>
+                    <span className="px-2 py-0.5 bg-emerald-500 text-white rounded-full text-[10px] font-black uppercase tracking-widest">Baru</span>
                   )}
                   {isRead && (
-                    <span className="px-2 py-0.5 bg-blue-100 text-blue-600 rounded-full text-[8px] font-black uppercase tracking-widest flex items-center gap-1">
+                    <span className="px-2 py-0.5 bg-blue-100 text-blue-600 rounded-full text-[10px] font-black uppercase tracking-widest flex items-center gap-1">
                       <CheckCircle size={8} /> Sudah Dibaca
                     </span>
                   )}
                   {article.contentType === 'pdf' && (
-                    <span className="px-2 py-0.5 bg-orange-100 text-orange-600 rounded-full text-[8px] font-black uppercase tracking-widest">PDF</span>
+                    <span className="px-2 py-0.5 bg-orange-100 text-orange-600 rounded-full text-[10px] font-black uppercase tracking-widest">PDF</span>
                   )}
                 </div>
                 <h4 className="font-bold text-stone-800 text-sm truncate">{article.title}</h4>
                 <div className="flex items-center gap-2 mt-1">
-                  <span className="text-[8px] font-black text-stone-400 uppercase tracking-widest bg-stone-50 px-2 py-0.5 rounded-full flex items-center gap-1">
+                  <span className="text-[10px] font-black text-stone-400 uppercase tracking-widest bg-stone-50 px-2 py-0.5 rounded-full flex items-center gap-1">
                     <Clock size={8} /> {article.readTime}
                   </span>
-                  <span className="text-[8px] font-bold text-stone-300 uppercase tracking-widest">{article.author}</span>
+                  <span className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">{article.author}</span>
                 </div>
               </div>
 

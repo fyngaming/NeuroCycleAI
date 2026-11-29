@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { motion } from 'framer-motion';
+import { motion } from 'motion/react';
 import { Trophy, Sparkles, Clock, Award, ChevronRight, Crown, Medal, Flame } from 'lucide-react';
 import { BadgeMedal } from '../leaderboard/BadgeMedal';
 import { isBadgeActive, getBadgeExpiryInfo } from './badgeExpiryUtils';
@@ -211,10 +211,10 @@ export const ActiveAchievementsCard: React.FC<ActiveAchievementsCardProps> = ({
               >
                 {/* Top Row: Category Pill & Rank Tag */}
                 <div className="w-full flex items-center justify-between gap-1 mb-1">
-                  <span className="text-[9px] font-black uppercase tracking-wider text-stone-500 bg-stone-100 px-2 py-0.5 rounded-full truncate">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-stone-500 bg-stone-100 px-2 py-0.5 rounded-full truncate">
                     {badge.category === 'scanner' ? 'Scanner' : badge.category === 'collector' ? 'Kolektor' : 'Quiz'}
                   </span>
-                  <span className={`text-[9px] font-black px-2 py-0.5 rounded-full border shrink-0 ${
+                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border shrink-0 ${
                     badge.rank === 1
                       ? 'bg-amber-100 text-amber-900 border-amber-300'
                       : badge.rank === 2
@@ -249,7 +249,7 @@ export const ActiveAchievementsCard: React.FC<ActiveAchievementsCardProps> = ({
                       <Clock size={12} className="text-amber-600 animate-pulse" />
                       <span>{expiry.badgeLabel}</span>
                     </span>
-                    <span className="text-[9px] font-bold text-amber-700/80">
+                    <span className="text-[10px] font-bold text-amber-700/80">
                       Aktif 1 Minggu
                     </span>
                   </div>
@@ -291,7 +291,7 @@ export const ActiveAchievementsCard: React.FC<ActiveAchievementsCardProps> = ({
                 {/* Content on Right */}
                 <div className="flex-1 min-w-0 text-left">
                   <div className="flex items-center justify-between gap-1 mb-1">
-                    <span className={`text-[9px] font-black px-2 py-0.5 rounded-full border shrink-0 ${
+                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border shrink-0 ${
                       badge.rank === 1
                         ? 'bg-amber-100 text-amber-900 border-amber-300'
                         : badge.rank === 2
@@ -300,7 +300,7 @@ export const ActiveAchievementsCard: React.FC<ActiveAchievementsCardProps> = ({
                     }`}>
                       Juara #{badge.rank}
                     </span>
-                    <span className="text-[9px] font-bold text-amber-700 flex items-center gap-1 shrink-0">
+                    <span className="text-[10px] font-bold text-amber-700 flex items-center gap-1 shrink-0">
                       <Clock size={11} className="animate-pulse" />
                       <span>{expiry.badgeLabel}</span>
                     </span>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'framer-motion';
+import { motion } from 'motion/react';
 import { Instagram, Leaf, Sparkles, ShieldCheck, Heart, ArrowUpRight } from 'lucide-react';
 
 interface AppFooterProps {
@@ -36,7 +36,7 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate, onScan, isDesk
                     <h4 className="font-display font-black text-lg text-stone-900 tracking-tight">
                       NeuroCycle
                     </h4>
-                    <span className="text-[9px] font-black uppercase text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-300">
+                    <span className="text-[10px] font-black uppercase text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-300">
                       PORTAL RESMI
                     </span>
                   </div>
@@ -156,7 +156,7 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate, onScan, isDesk
                   <h4 className="font-display font-black text-base text-stone-900 tracking-tight truncate">
                     NeuroCycle
                   </h4>
-                  <span className="text-[8px] font-black uppercase text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-300 shrink-0">
+                  <span className="text-[10px] font-black uppercase text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-300 shrink-0">
                     PORTAL
                   </span>
                 </div>
@@ -178,7 +178,7 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate, onScan, isDesk
             {/* Quick Menu (2 Columns Grid on Mobile) */}
             {onNavigate && (
               <div className="pt-1">
-                <p className="text-[9px] font-black uppercase tracking-widest text-stone-400 mb-2">
+                <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-2">
                   Menu Cepat
                 </p>
                 <div className="grid grid-cols-2 gap-2 text-xs font-semibold text-stone-700">
@@ -216,7 +216,7 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate, onScan, isDesk
 
             {/* Social Media & Help Button */}
             <div className="pt-2">
-              <p className="text-[9px] font-black uppercase tracking-widest text-stone-400 mb-2">
+              <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-2">
                 Bantuan & Komunitas
               </p>
               <a

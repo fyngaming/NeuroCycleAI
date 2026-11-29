@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'framer-motion';
+import { motion } from 'motion/react';
 import {
   Leaf,
   MapPin,
@@ -74,7 +74,7 @@ export const DesktopNav: React.FC<DesktopNavProps> = ({
                 <h1 className="text-lg font-display font-black text-stone-900 tracking-tight leading-none group-hover:text-emerald-700 transition-colors">
                   NeuroCycle
                 </h1>
-                <span className="text-[8px] font-black uppercase text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded-full border border-emerald-300">
+                <span className="text-[10px] font-black uppercase text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded-full border border-emerald-300">
                   Portal
                 </span>
               </div>
@@ -130,7 +130,7 @@ export const DesktopNav: React.FC<DesktopNavProps> = ({
               <Coins size={20} className="text-amber-900" />
             </div>
             <div className="text-left">
-              <p className="text-[9px] font-bold text-amber-600 uppercase tracking-widest leading-none mb-0.5">NeuroPoints</p>
+              <p className="text-[10px] font-bold text-amber-600 uppercase tracking-widest leading-none mb-0.5">NeuroPoints</p>
               <p className="text-xl font-display font-black text-amber-900 leading-none">
                 {(userData.points || 0).toLocaleString('id-ID')}
                 <span className="text-xs text-amber-600 ml-1 font-bold">NP</span>
@@ -146,7 +146,7 @@ export const DesktopNav: React.FC<DesktopNavProps> = ({
             <Flame size={18} className="text-orange-500" />
             <div>
               <p className="text-base font-black text-orange-900 leading-none">{userData.streak || 1}</p>
-              <p className="text-[9px] text-orange-500 font-bold uppercase leading-none mt-0.5">Hari</p>
+              <p className="text-[10px] text-orange-500 font-bold uppercase leading-none mt-0.5">Hari</p>
             </div>
           </div>
 
@@ -168,7 +168,7 @@ export const DesktopNav: React.FC<DesktopNavProps> = ({
             >
               <Bell size={16} />
               {unreadCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 bg-red-500 rounded-full border-2 border-white text-white text-[8px] font-black flex items-center justify-center">
+                <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 bg-red-500 rounded-full border-2 border-white text-white text-[10px] font-black flex items-center justify-center">
                   {unreadCount > 9 ? '9+' : unreadCount}
                 </span>
               )}
