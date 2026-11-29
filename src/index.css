@@ -92,6 +92,11 @@
   display: block !important;
 }
 
+/* Sembunyikan video duplikat jika ada elemen video kedua/ketiga */
+#reader video ~ video {
+  display: none !important;
+}
+
 #reader canvas {
   display: none !important;
 }

@@ -221,29 +221,59 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
   };
 
   useEffect(() => {
-    if (!showScanner) return;
+    if (!showScanner) {
+      if (html5QrRef.current) {
+        try {
+          if (html5QrRef.current.isScanning) {
+            html5QrRef.current.stop().catch(() => {});
+          }
+          html5QrRef.current.clear();
+        } catch (_) {}
+        html5QrRef.current = null;
+      }
+      return;
+    }
 
-    let cancelled = false;
+    let isMounted = true;
     setScannerError('');
     setScannerStarting(true);
 
-    const stopAndClear = async (instance: Html5Qrcode | null) => {
-      if (!instance) return;
-      try {
-        if (instance.isScanning) {
-          await instance.stop();
-        }
-      } catch (_) {}
-      try {
-        instance.clear();
-      } catch (_) {}
-    };
-
     const startCameraScanner = async () => {
+      // 1. Jika masih ada instance lama yang aktif, matikan dulu
+      if (html5QrRef.current) {
+        try {
+          if (html5QrRef.current.isScanning) {
+            await html5QrRef.current.stop();
+          }
+          html5QrRef.current.clear();
+        } catch (_) {}
+        html5QrRef.current = null;
+      }
+
       const readerEl = document.getElementById('reader');
-      if (!readerEl || cancelled) return;
+      if (!readerEl || !isMounted) return;
       readerEl.innerHTML = '';
 
+      // 2. Ambil daftar kamera jika belum ada
+      let camList = cameras;
+      if (camList.length === 0) {
+        try {
+          camList = await Html5Qrcode.getCameras();
+          if (isMounted && camList.length > 0) {
+            setCameras(camList);
+          }
+        } catch (_) {}
+      }
+      if (!isMounted) return;
+
+      // 3. Tentukan target kamera (JANGAN panggil setSelectedCameraId agar tidak memicu re-render ganda!)
+      let targetCamId = selectedCameraId;
+      if (!targetCamId && camList.length > 0) {
+        const rearCam = camList.find((c) => /(back|rear|environment|belakang)/i.test(c.label));
+        targetCamId = (rearCam || camList[0]).id;
+      }
+
+      // 4. Buat satu instance scanner
       const instance = new Html5Qrcode('reader', {
         formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
         useBarCodeDetectorIfSupported: true,
@@ -252,31 +282,11 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
       html5QrRef.current = instance;
 
       try {
-        let camList = cameras;
-        if (camList.length === 0) {
-          try {
-            camList = await Html5Qrcode.getCameras();
-            if (!cancelled && camList.length > 0) {
-              setCameras(camList);
-            }
-          } catch (_) {}
-        }
-        if (cancelled) {
-          await stopAndClear(instance);
-          return;
-        }
-
-        let targetCamId = selectedCameraId;
-        if (!targetCamId && camList.length > 0) {
-          const rearCam = camList.find((c) => /(back|rear|environment|belakang)/i.test(c.label));
-          targetCamId = (rearCam || camList[0]).id;
-          setSelectedCameraId(targetCamId);
-        }
-
+        const cameraConfig = targetCamId ? targetCamId : { facingMode: 'environment' };
         await instance.start(
-          targetCamId || { facingMode: 'environment' },
+          cameraConfig,
           {
-            fps: 15,
+            fps: 12,
             disableFlip: true,
             qrbox: (viewfinderWidth, viewfinderHeight) => {
               const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
@@ -285,15 +295,31 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
             },
           },
           (decodedText) => {
-            if (cancelled) return;
-            cancelled = true;
-            void stopAndClear(instance);
+            if (!isMounted) return;
+            isMounted = false;
+            try {
+              if (instance.isScanning) {
+                instance.stop().catch(() => {});
+              }
+              instance.clear();
+            } catch (_) {}
+            html5QrRef.current = null;
             handleDecodedText(decodedText);
           },
           () => {}
         );
+
+        if (!isMounted) {
+          try {
+            if (instance.isScanning) {
+              await instance.stop();
+            }
+            instance.clear();
+          } catch (_) {}
+          html5QrRef.current = null;
+        }
       } catch (err: any) {
-        if (!cancelled) {
+        if (isMounted) {
           const msg = typeof err === 'string' ? err : err?.message || 'Tidak dapat mengakses kamera.';
           setScannerError(
             msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('notallowed')
@@ -302,17 +328,24 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
           );
         }
       } finally {
-        if (!cancelled) setScannerStarting(false);
+        if (isMounted) setScannerStarting(false);
       }
     };
 
     void startCameraScanner();
 
     return () => {
-      cancelled = true;
-      const current = html5QrRef.current;
-      html5QrRef.current = null;
-      void stopAndClear(current);
+      isMounted = false;
+      if (html5QrRef.current) {
+        const inst = html5QrRef.current;
+        html5QrRef.current = null;
+        try {
+          if (inst.isScanning) {
+            inst.stop().catch(() => {});
+          }
+          inst.clear();
+        } catch (_) {}
+      }
     };
   }, [showScanner, selectedCameraId]);
 
