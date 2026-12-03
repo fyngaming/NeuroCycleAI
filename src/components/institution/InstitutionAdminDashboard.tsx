@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Loader2, Ban, Plus, X, CheckCircle2, Printer } from 'lucide-react';
+import { Loader2, Ban, Plus, X, CheckCircle2, Printer, Building2, Users, Clock, Recycle } from 'lucide-react';
 import { auth, db } from '../../lib/firebase';
 import { normalizePhotoUrl } from '../../lib/photoUrl';
 import { feedback } from '../ui/FeedbackProvider';
@@ -423,17 +423,25 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
   }
 
   return (
-    <div className="min-h-screen bg-stone-50">
-      <div className="bg-stone-900 text-white px-6 py-4 flex items-center justify-between print:hidden">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 flex items-center justify-center shrink-0">
-            <img src="/logo_NeuroCycle.png" alt="NeuroCycle Logo" className="w-full h-full object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.55)]" />
+    <div className="min-h-screen bg-[#fafaf9]">
+      <div className="bg-white border-b border-stone-200/80 text-[#333333] px-6 py-4 flex items-center justify-between gap-4 print:hidden sticky top-0 z-30">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-[#fafaf9] border border-stone-200/80 p-1.5 flex items-center justify-center shadow-xs shrink-0">
+            <img src="/logo_NeuroCycle.webp" alt="NeuroCycle Logo" className="w-full h-full object-contain" />
           </div>
           <div>
-            <h1 className="text-xl font-display font-black">Institution Admin Dashboard</h1>
-            <p className="text-stone-400 text-xs">{institution?.name || 'Institusi'}</p>
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg sm:text-xl font-display font-black tracking-tight">
+                <span className="text-[#333333]">Neuro</span>
+                <span className="text-[#10b981]">Cycle</span>
+              </h1>
+              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#ECF8F3] text-[#0d9488] border border-[#CBECE0]">
+                Institusi
+              </span>
+            </div>
+            <p className="text-stone-500 text-xs font-medium">{institution?.name || 'Institusi'}</p>
             {!institutionId && (
-              <p className="text-red-400 text-[10px] font-black mt-1">Institusi belum terhubung. ID: {institutionId || '(kosong)'}</p>
+              <p className="text-red-600 text-[10px] font-black mt-1">Institusi belum terhubung. ID: {institutionId || '(kosong)'}</p>
             )}
           </div>
         </div>
@@ -441,47 +449,67 @@ export const InstitutionAdminDashboard: React.FC<InstitutionAdminDashboardProps>
           <button
             type="button"
             onClick={() => window.print()}
-            className="px-3.5 py-2 bg-stone-800 hover:bg-stone-700 text-stone-100 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-3.5 py-2 bg-[#fafaf9] hover:bg-stone-100 border border-stone-200 text-[#333333] rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
           >
-            <Printer size={14} />
+            <Printer size={14} className="text-[#0d9488]" />
             <span>Cetak / PDF</span>
           </button>
-          <button onClick={onLogout} className="px-4 py-2 bg-red-600 rounded-xl text-xs font-bold hover:bg-red-700 transition-colors cursor-pointer">Logout</button>
+          <button onClick={onLogout} className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl text-xs font-bold transition-colors cursor-pointer">Logout</button>
         </div>
       </div>
 
-      <div className="p-6">
+      <div className="p-6 max-w-7xl mx-auto">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-          <div className="bg-white p-4 rounded-2xl border border-stone-100">
-            <p className="text-[10px] font-black text-stone-400 uppercase">Total Partners</p>
-            <p className="text-2xl font-black text-stone-900">{partners.length}</p>
+          <div className="bg-white p-4 sm:p-5 rounded-3xl border border-stone-200/80 shadow-xs flex items-center gap-3.5 card-interactive">
+            <div className="w-11 h-11 rounded-2xl bg-[#ECF8F3] text-[#0d9488] flex items-center justify-center shrink-0">
+              <Building2 size={20} />
+            </div>
+            <div>
+              <p className="text-[10px] font-black text-stone-400 uppercase tracking-wider">Total Mitra</p>
+              <p className="text-2xl font-display font-black font-mono tabular-nums text-[#333333]">{partners.length}</p>
+            </div>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-stone-100">
-            <p className="text-[10px] font-black text-stone-400 uppercase">Total Users</p>
-            <p className="text-2xl font-black text-stone-900">{users.length}</p>
+          <div className="bg-white p-4 sm:p-5 rounded-3xl border border-stone-200/80 shadow-xs flex items-center gap-3.5 card-interactive">
+            <div className="w-11 h-11 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+              <Users size={20} />
+            </div>
+            <div>
+              <p className="text-[10px] font-black text-stone-400 uppercase tracking-wider">Total Pengguna</p>
+              <p className="text-2xl font-display font-black font-mono tabular-nums text-[#333333]">{users.length}</p>
+            </div>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-stone-100">
-            <p className="text-[10px] font-black text-stone-400 uppercase">Approved Partners</p>
-            <p className="text-2xl font-black text-emerald-600">{partners.filter((p: any) => p.status === 'approved').length}</p>
+          <div className="bg-white p-4 sm:p-5 rounded-3xl border border-stone-200/80 shadow-xs flex items-center gap-3.5 card-interactive">
+            <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-[#10b981] flex items-center justify-center shrink-0">
+              <Recycle size={20} />
+            </div>
+            <div>
+              <p className="text-[10px] font-black text-stone-400 uppercase tracking-wider">Mitra Aktif</p>
+              <p className="text-2xl font-display font-black font-mono tabular-nums text-[#0d9488]">{partners.filter((p: any) => p.status === 'approved').length}</p>
+            </div>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-stone-100">
-            <p className="text-[10px] font-black text-stone-400 uppercase">Pending Partners</p>
-            <p className="text-2xl font-black text-amber-600">{partners.filter((p: any) => p.status === 'pending').length}</p>
+          <div className="bg-white p-4 sm:p-5 rounded-3xl border border-stone-200/80 shadow-xs flex items-center gap-3.5 card-interactive">
+            <div className="w-11 h-11 rounded-2xl bg-[#FEF6E6] text-[#f59e0b] flex items-center justify-center shrink-0">
+              <Clock size={20} />
+            </div>
+            <div>
+              <p className="text-[10px] font-black text-stone-400 uppercase tracking-wider">Menunggu</p>
+              <p className="text-2xl font-display font-black font-mono tabular-nums text-amber-600">{partners.filter((p: any) => p.status === 'pending').length}</p>
+            </div>
           </div>
         </div>
 
         <div className="flex gap-2 mb-6 overflow-x-auto pb-2 print:hidden">
           {[
-            { id: 'partners', label: 'Partners' },
-            { id: 'pending_partners', label: 'Persetujuan Partner' },
-            { id: 'users', label: 'Users' },
-            { id: 'transactions', label: 'Transactions' },
+            { id: 'partners', label: 'Daftar Mitra' },
+            { id: 'pending_partners', label: 'Persetujuan Mitra' },
+            { id: 'users', label: 'Pengguna' },
+            { id: 'transactions', label: 'Transaksi' },
           ].map(tab => (
             <button key={tab.id} onClick={() => setActiveTab(tab.id as any)}
-              className={`px-4 py-2 rounded-xl text-xs font-black whitespace-nowrap ${activeTab === tab.id ? 'bg-stone-900 text-white' : 'bg-white text-stone-600 border border-stone-200'}`}>
+              className={`px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${activeTab === tab.id ? 'bg-linear-to-r from-[#10b981] to-[#0d9488] text-white shadow-xs' : 'bg-white text-stone-600 border border-stone-200 hover:border-emerald-300'}`}>
               {tab.label}
               {tab.id === 'pending_partners' && partners.filter((p: any) => p.status === 'pending' && p.institutionId === institutionId).length > 0 && (
-                <span className="ml-1.5 bg-amber-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full">
+                <span className="ml-1.5 bg-[#f59e0b] text-white text-[10px] font-black px-1.5 py-0.5 rounded-full">
                   {partners.filter((p: any) => p.status === 'pending' && p.institutionId === institutionId).length}
                 </span>
               )}

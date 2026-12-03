@@ -179,12 +179,12 @@ export default function RewardManagement() {
                 onChange={(e) => setCategory(e.target.value)}
                 className="w-full px-5 py-4 bg-stone-50 border border-stone-200 rounded-2xl font-bold text-stone-800 outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
               >
-                <option value="E-Wallet">📱 E-Wallet</option>
-                <option value="Donasi">🌳 Donasi / Lingkungan</option>
-                <option value="Merchandise">👕 Merchandise</option>
-                <option value="Voucher">🎟️ Voucher Belanja / Hiburan</option>
-                <option value="Energi">⚡ Energi / Token Listrik</option>
-                <option value="Telekomunikasi">📞 Pulsa / Paket Data</option>
+                <option value="E-Wallet">E-Wallet</option>
+                <option value="Donasi">Donasi / Lingkungan</option>
+                <option value="Merchandise">Merchandise</option>
+                <option value="Voucher">Voucher Belanja / Hiburan</option>
+                <option value="Energi">Energi / Token Listrik</option>
+                <option value="Telekomunikasi">Pulsa / Paket Data</option>
               </select>
             </div>
 

@@ -110,9 +110,9 @@ export const AchievementModal: React.FC<AchievementModalProps> = ({
           <div className="px-6 py-3 border-b border-stone-100 flex items-center gap-2 overflow-x-auto no-scrollbar bg-stone-50/80 shrink-0">
             {[
               { id: 'all', label: 'Semua Kategori' },
-              { id: 'scanner', label: '📸 Scanner AI' },
-              { id: 'collector', label: '♻️ Pengumpul' },
-              { id: 'quiz', label: '🧠 Si Paling Quiz' }
+              { id: 'scanner', label: 'Scanner AI' },
+              { id: 'collector', label: 'Pengumpul' },
+              { id: 'quiz', label: 'Si Paling Quiz' }
             ].map(tab => (
               <button
                 key={tab.id}

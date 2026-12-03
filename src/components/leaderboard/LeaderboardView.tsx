@@ -899,7 +899,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               <h5 className="font-bold text-xs text-stone-900 truncate">
                 {currentUserRank
                   ? isTop3
-                    ? `🎉 Anda di Top 3 (${currentUserRank === 1 ? 'Juara 1 Emas' : currentUserRank === 2 ? 'Juara 2 Perak' : 'Juara 3 Perunggu'})!`
+                    ? `Anda di Top 3 (${currentUserRank === 1 ? 'Juara 1 Emas' : currentUserRank === 2 ? 'Juara 2 Perak' : 'Juara 3 Perunggu'})!`
                     : `Peringkat #${currentUserRank} dari ${leaderboardData.length} Pemilah`
                   : 'Belum tercatat aktivitas di periode ini'}
               </h5>

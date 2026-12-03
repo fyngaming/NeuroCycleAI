@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { collection, query, where, getDocs, doc, setDoc, onSnapshot, getDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { normalizePhotoUrl } from '../lib/photoUrl';
-import { isQrTokenFresh, QR_SCANNER_GRACE_MS } from '../lib/qrToken';
 import { logError } from '../lib/errorLogger';
 import { feedback } from './ui/FeedbackProvider';
 
@@ -79,6 +78,7 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
   const [showScanner, setShowScanner] = useState(false);
   const [cameras, setCameras] = useState<CameraDevice[]>([]);
   const [selectedCameraId, setSelectedCameraId] = useState('');
+  const [activeCameraId, setActiveCameraId] = useState('');
   const [scannerError, setScannerError] = useState('');
   const [scannerStarting, setScannerStarting] = useState(false);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -266,11 +266,14 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
       }
       if (!isMounted) return;
 
-      // 3. Tentukan target kamera (JANGAN panggil setSelectedCameraId agar tidak memicu re-render ganda!)
+      // 3. Tentukan target kamera (pakai activeCameraId untuk UI select agar tidak memicu re-render ganda)
       let targetCamId = selectedCameraId;
       if (!targetCamId && camList.length > 0) {
         const rearCam = camList.find((c) => /(back|rear|environment|belakang)/i.test(c.label));
         targetCamId = (rearCam || camList[0]).id;
+      }
+      if (isMounted && targetCamId) {
+        setActiveCameraId(targetCamId);
       }
 
       // 4. Buat satu instance scanner
@@ -287,7 +290,7 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
           cameraConfig,
           {
             fps: 12,
-            disableFlip: true,
+            disableFlip: false,
             qrbox: (viewfinderWidth, viewfinderHeight) => {
               const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
               const edge = Math.floor(minEdge * 0.7);
@@ -677,7 +680,7 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
                   Kamera:
                 </label>
                 <select
-                  value={selectedCameraId}
+                  value={selectedCameraId || activeCameraId}
                   onChange={(e) => setSelectedCameraId(e.target.value)}
                   className="flex-1 px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-semibold text-stone-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                 >
@@ -912,8 +915,13 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
               </div>
               {photo && (
                 <div className="mt-2 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl flex items-center justify-between">
-                  <span className="truncate">📷 {photo.name}</span>
-                  <button type="button" onClick={() => setPhoto(null)} className="text-stone-400 hover:text-red-500 font-bold ml-2">✕</button>
+                  <span className="truncate inline-flex items-center gap-1.5">
+                    <CameraIcon size={13} className="shrink-0" />
+                    <span className="truncate">{photo.name}</span>
+                  </span>
+                  <button type="button" onClick={() => setPhoto(null)} aria-label="Hapus foto" className="text-stone-400 hover:text-red-500 font-bold ml-2">
+                    <X size={14} />
+                  </button>
                 </div>
               )}
             </div>

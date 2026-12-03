@@ -264,7 +264,10 @@ const PartnerOnboarding = ({ uid, onClose }: { uid?: string; onClose: () => void
         <div className="space-y-4 overflow-y-auto pr-1 flex-1 py-2">
           {errorMsg && (
             <div className="bg-red-50 border-2 border-red-200 rounded-2xl p-4">
-              <p className="text-[10px] font-black text-red-600 uppercase tracking-widest mb-2">⚠️ Error Detail:</p>
+              <p className="text-[10px] font-black text-red-600 uppercase tracking-widest mb-2 flex items-center gap-1.5">
+                <AlertCircle size={12} />
+                <span>Error Detail:</span>
+              </p>
               <p className="text-xs text-red-600 whitespace-pre-wrap leading-relaxed font-mono">{errorMsg}</p>
             </div>
           )}

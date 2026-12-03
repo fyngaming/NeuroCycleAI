@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Instagram, Leaf, Sparkles, ShieldCheck, Heart, ArrowUpRight } from 'lucide-react';
+import { Instagram, Leaf, Sparkles, ShieldCheck, ArrowUpRight } from 'lucide-react';
 
 interface AppFooterProps {
   onNavigate?: (state: any) => void;
@@ -24,19 +24,20 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate, onScan, isDesk
             {/* Column 1: Brand Info (6 Cols) */}
             <div className="col-span-6 space-y-3">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-600 flex items-center justify-center p-2 shadow-md shadow-emerald-600/20">
+                <div className="w-10 h-10 rounded-2xl bg-[#fafaf9] border border-stone-200/80 flex items-center justify-center p-1.5 shadow-xs">
                   <img
-                    src="/logo_NeuroCycle.png"
+                    src="/logo_NeuroCycle.webp"
                     alt="NeuroCycle"
-                    className="w-full h-full object-contain drop-shadow-sm"
+                    className="w-full h-full object-contain"
                   />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h4 className="font-display font-black text-lg text-stone-900 tracking-tight">
-                      NeuroCycle
+                    <h4 className="font-display font-black text-lg tracking-tight">
+                      <span className="text-[#333333]">Neuro</span>
+                      <span className="text-[#10b981]">Cycle</span>
                     </h4>
-                    <span className="text-[10px] font-black uppercase text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-300">
+                    <span className="text-[10px] font-black uppercase text-teal-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                       PORTAL RESMI
                     </span>
                   </div>
@@ -144,19 +145,20 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate, onScan, isDesk
           <div className="space-y-5 text-left relative z-10">
             {/* Brand Header */}
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-600 flex items-center justify-center p-2 shadow-md shadow-emerald-600/20 shrink-0">
+              <div className="w-10 h-10 rounded-2xl bg-[#fafaf9] border border-stone-200/80 flex items-center justify-center p-1.5 shadow-xs shrink-0">
                 <img
-                  src="/logo_NeuroCycle.png"
+                  src="/logo_NeuroCycle.webp"
                   alt="NeuroCycle"
-                  className="w-full h-full object-contain drop-shadow-sm"
+                  className="w-full h-full object-contain"
                 />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h4 className="font-display font-black text-base text-stone-900 tracking-tight truncate">
-                    NeuroCycle
+                  <h4 className="font-display font-black text-base tracking-tight truncate">
+                    <span className="text-[#333333]">Neuro</span>
+                    <span className="text-[#10b981]">Cycle</span>
                   </h4>
-                  <span className="text-[10px] font-black uppercase text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-300 shrink-0">
+                  <span className="text-[10px] font-black uppercase text-teal-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 shrink-0">
                     PORTAL
                   </span>
                 </div>
@@ -234,13 +236,8 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate, onScan, isDesk
         )}
 
         {/* Bottom Bar: Divider & Copyright */}
-        <div className="mt-8 pt-6 border-t border-stone-100 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-[10px] sm:text-[11px] text-stone-400 font-medium relative z-10 text-center sm:text-left">
+        <div className="mt-8 pt-6 border-t border-stone-100 flex items-center justify-center sm:justify-between gap-2.5 text-[10px] sm:text-[11px] text-stone-400 font-medium relative z-10 text-center sm:text-left">
           <p>© 2026 NeuroCycle Indonesia. Hak cipta dilindungi.</p>
-          <div className="flex items-center justify-center gap-1">
-            <span>Dibuat dengan</span>
-            <Heart size={12} className="text-red-500 fill-red-500 inline" />
-            <span>untuk kelestarian bumi</span>
-          </div>
         </div>
       </div>
     </footer>

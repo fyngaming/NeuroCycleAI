@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Lock, Copy, Award, Trophy } from 'lucide-react';
+import { Lock, Copy, Award, Trophy, Building2, Users, CheckCircle2, AlertTriangle, Recycle } from 'lucide-react';
 import LeaderboardRewardSettings from '../admin/LeaderboardRewardSettings';
 import { db } from '../../lib/firebase';
 import { normalizePhotoUrl } from '../../lib/photoUrl';
@@ -303,41 +303,74 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ onLogo
   }, [institutions, instSearch]);
 
   return (
-    <div className="min-h-screen bg-stone-50">
-      <div className="bg-stone-900 text-white px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 flex items-center justify-center shrink-0">
-            <img src="/logo_NeuroCycle.png" alt="NeuroCycle Logo" className="w-full h-full object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.55)]" />
+    <div className="min-h-screen bg-[#fafaf9]">
+      <div className="bg-white border-b border-stone-200/80 text-[#333333] px-6 py-4 flex items-center justify-between gap-4 sticky top-0 z-30">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-[#fafaf9] border border-stone-200/80 p-1.5 flex items-center justify-center shadow-xs shrink-0">
+            <img src="/logo_NeuroCycle.webp" alt="NeuroCycle Logo" className="w-full h-full object-contain" />
           </div>
           <div>
-            <h1 className="text-xl font-display font-black">Super Admin Dashboard</h1>
-            <p className="text-stone-400 text-xs">Kelola seluruh platform NeuroCycle</p>
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg sm:text-xl font-display font-black tracking-tight">
+                <span className="text-[#333333]">Neuro</span>
+                <span className="text-[#10b981]">Cycle</span>
+              </h1>
+              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#FEF6E6] text-[#B45309] border border-[#FBE3B3]">
+                Super Admin
+              </span>
+            </div>
+            <p className="text-stone-500 text-xs font-medium">Kelola seluruh platform NeuroCycle</p>
           </div>
         </div>
-        <button onClick={onLogout} className="px-4 py-2 bg-red-600 rounded-xl text-xs font-bold hover:bg-red-700 transition-colors">Logout</button>
+        <button onClick={onLogout} className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl text-xs font-bold transition-colors cursor-pointer">Logout</button>
       </div>
 
-      <div className="p-6">
+      <div className="p-6 max-w-[1440px] mx-auto">
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
-          <div className="bg-white p-4 rounded-2xl border border-stone-100">
-            <p className="text-[10px] font-black text-stone-400 uppercase">Total Partners</p>
-            <p className="text-2xl font-black text-stone-900">{stats.totalPartners}</p>
+          <div className="bg-white p-4 sm:p-5 rounded-3xl border border-stone-200/80 shadow-xs flex items-center gap-3 card-interactive">
+            <div className="w-10 h-10 rounded-2xl bg-[#ECF8F3] text-[#0d9488] flex items-center justify-center shrink-0">
+              <Recycle size={19} />
+            </div>
+            <div>
+              <p className="text-[10px] font-black text-stone-400 uppercase tracking-wider">Total Mitra</p>
+              <p className="text-2xl font-display font-black font-mono tabular-nums text-[#333333]">{stats.totalPartners}</p>
+            </div>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-stone-100">
-            <p className="text-[10px] font-black text-stone-400 uppercase">Total Users</p>
-            <p className="text-2xl font-black text-stone-900">{stats.totalUsers}</p>
+          <div className="bg-white p-4 sm:p-5 rounded-3xl border border-stone-200/80 shadow-xs flex items-center gap-3 card-interactive">
+            <div className="w-10 h-10 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+              <Users size={19} />
+            </div>
+            <div>
+              <p className="text-[10px] font-black text-stone-400 uppercase tracking-wider">Total Pengguna</p>
+              <p className="text-2xl font-display font-black font-mono tabular-nums text-[#333333]">{stats.totalUsers}</p>
+            </div>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-stone-100">
-            <p className="text-[10px] font-black text-stone-400 uppercase">Approved Partners</p>
-            <p className="text-2xl font-black text-emerald-600">{stats.approvedPartners}</p>
+          <div className="bg-white p-4 sm:p-5 rounded-3xl border border-stone-200/80 shadow-xs flex items-center gap-3 card-interactive">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-[#10b981] flex items-center justify-center shrink-0">
+              <CheckCircle2 size={19} />
+            </div>
+            <div>
+              <p className="text-[10px] font-black text-stone-400 uppercase tracking-wider">Mitra Aktif</p>
+              <p className="text-2xl font-display font-black font-mono tabular-nums text-[#0d9488]">{stats.approvedPartners}</p>
+            </div>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-stone-100">
-            <p className="text-[10px] font-black text-stone-400 uppercase">Error Logs</p>
-            <p className="text-2xl font-black text-red-600">{stats.totalErrors}</p>
+          <div className="bg-white p-4 sm:p-5 rounded-3xl border border-stone-200/80 shadow-xs flex items-center gap-3 card-interactive">
+            <div className="w-10 h-10 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+              <AlertTriangle size={19} />
+            </div>
+            <div>
+              <p className="text-[10px] font-black text-stone-400 uppercase tracking-wider">Log Error</p>
+              <p className="text-2xl font-display font-black font-mono tabular-nums text-red-600">{stats.totalErrors}</p>
+            </div>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-stone-100">
-            <p className="text-[10px] font-black text-stone-400 uppercase">Institutions</p>
-            <p className="text-2xl font-black text-blue-600">{stats.totalInstitutions}</p>
+          <div className="bg-white p-4 sm:p-5 rounded-3xl border border-stone-200/80 shadow-xs flex items-center gap-3 card-interactive col-span-2 md:col-span-1">
+            <div className="w-10 h-10 rounded-2xl bg-[#FEF6E6] text-[#f59e0b] flex items-center justify-center shrink-0">
+              <Building2 size={19} />
+            </div>
+            <div>
+              <p className="text-[10px] font-black text-stone-400 uppercase tracking-wider">Institusi</p>
+              <p className="text-2xl font-display font-black font-mono tabular-nums text-[#B45309]">{stats.totalInstitutions}</p>
+            </div>
           </div>
         </div>
 

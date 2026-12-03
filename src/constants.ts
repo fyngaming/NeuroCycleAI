@@ -91,3 +91,19 @@ export const EDUCATIONAL_ARTICLES: Article[] = [
     readTime: '3 min'
   }
 ];
+
+export interface WasteCategory {
+  id: string;
+  name: string;
+  pointsPerKg: number;
+  image: string;
+}
+
+export const WASTE_CATEGORIES: WasteCategory[] = [
+  { id: 'plastik', name: 'Plastik', pointsPerKg: 1000, image: '/images/categories/plastik.webp' },
+  { id: 'kertas', name: 'Kertas', pointsPerKg: 800, image: '/images/categories/kertas.webp' },
+  { id: 'logam', name: 'Logam', pointsPerKg: 1500, image: '/images/categories/logam.webp' },
+  { id: 'kaca', name: 'Kaca', pointsPerKg: 1200, image: '/images/categories/kaca.webp' },
+  { id: 'kardus', name: 'Kardus', pointsPerKg: 900, image: '/images/categories/kardus.webp' },
+  { id: 'residu', name: 'Residu', pointsPerKg: 500, image: '/images/categories/residu.webp' },
+];

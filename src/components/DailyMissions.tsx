@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   ArrowLeft, Clock, CheckCircle, Gift, Camera, BookOpen,
   LogIn, Recycle, Upload, X, Loader2, AlertTriangle,
-  ImageIcon, Zap, Brain,
+  ImageIcon, Zap, Brain, PartyPopper,
 } from 'lucide-react';
 import {
   getActiveMissions, initMissionProgress,
@@ -326,8 +326,9 @@ const MissionCard = ({
         if (progress?.proofStatus === 'rejected') {
           return (
             <div className="space-y-2">
-              <div className="w-full py-2.5 bg-red-50 text-red-500 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 border border-red-100">
-                ⚠️ Foto ditolak Admin — Upload ulang
+              <div className="w-full py-2.5 bg-red-50 text-red-600 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 border border-red-100">
+                <AlertTriangle size={14} className="shrink-0" />
+                <span>Foto ditolak Admin — Upload ulang</span>
               </div>
               <button onClick={() => progress && onProof(mission, progress)}
                 className="w-full py-3 bg-orange-500 text-white rounded-2xl font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-orange-200 active:scale-95 transition-all">
@@ -610,7 +611,9 @@ export const DailyMissions: React.FC<DailyMissionsProps> = ({
             className="fixed inset-0 bg-stone-900/70 backdrop-blur-sm z-200 flex items-center justify-center p-6">
             <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }}
               className="bg-white rounded-[40px] p-10 w-full max-w-sm shadow-2xl text-center">
-              <div className="text-6xl mb-4">🎉</div>
+              <div className="w-16 h-16 rounded-2xl bg-[#E8F0EA] text-[#2D5A47] flex items-center justify-center mx-auto mb-4">
+                <PartyPopper size={32} />
+              </div>
               <h3 className="text-2xl font-display font-bold text-stone-900 mb-2">Selamat!</h3>
               <p className="text-stone-500 text-sm mb-2">Kamu telah menyelesaikan misi</p>
               <p className="font-bold text-stone-800 mb-4">"{claimModal.mission.title}"</p>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from 'motion/react';
 import { CheckCircle2, Award, Sparkles, Scale, Building2, Leaf, ArrowRight, X } from 'lucide-react';
 
 export interface DepositSuccessData {
