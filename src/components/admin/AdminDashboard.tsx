@@ -16,6 +16,8 @@ import { logError } from '../../lib/errorLogger';
 import { WASTE_CATEGORIES } from '../../constants';
 import { feedback } from '../ui/FeedbackProvider';
 import { EcoLoader } from '../ui/EcoLoader';
+import { UmkmThumbnail } from '../umkm/UmkmThumbnail';
+import { resolveUmkmCategory } from '../../lib/umkmCategories';
 import type { QuizQuestion } from '../../types';
 import type { UserData, DepositHistoryItem } from '../../App';
 
@@ -2423,11 +2425,25 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                           .map((u) => (
                             <tr key={u.id} className="hover:bg-stone-50/60 transition-colors">
                               <td className="px-6 py-4">
-                                <p className="font-bold text-stone-900">{u.businessName}</p>
-                                <p className="text-xs text-stone-500">{u.ownerName} • {u.phone}</p>
-                                {u.instagram && (
-                                  <p className="text-[11px] text-emerald-600 font-medium">{u.instagram}</p>
-                                )}
+                                <div className="flex items-center gap-3">
+                                  <div className="w-12 h-12 shrink-0 rounded-xl overflow-hidden border border-stone-100">
+                                    <UmkmThumbnail
+                                      imageUrl={u.thumbnailUrl}
+                                      category={u.umkmCategory || u.category}
+                                      title={u.businessName}
+                                      className="w-full h-full"
+                                      iconSize={20}
+                                      roundedClassName="rounded-xl"
+                                    />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="font-bold text-stone-900">{u.businessName}</p>
+                                    <p className="text-xs text-stone-500">{u.ownerName} • {u.phone}</p>
+                                    {u.instagram && (
+                                      <p className="text-[11px] text-emerald-600 font-medium">{u.instagram}</p>
+                                    )}
+                                  </div>
+                                </div>
                               </td>
                               <td className="px-6 py-4">
                                 <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold mb-1">
@@ -2460,12 +2476,22 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                               status: 'approved',
                                               approvedAt: new Date().toISOString(),
                                             });
+                                            const umkmCat = resolveUmkmCategory(u.umkmCategory || u.category);
                                             await addDoc(collection(db, 'rewards'), {
                                               title: `${u.voucherTitle} (${u.businessName})`,
                                               points: Number(u.voucherPoints) || 500,
                                               category: 'Voucher UMKM',
+                                              rewardType: 'umkm',
+                                              voucherType: 'umkm',
                                               umkmId: u.id,
                                               umkmName: u.businessName,
+                                              umkmPhone: u.phone || '',
+                                              umkmInstagram: u.instagram || '',
+                                              umkmAddress: u.address || '',
+                                              umkmCategory: umkmCat.id,
+                                              umkmCategoryLabel: umkmCat.label,
+                                              notes: u.notes || '',
+                                              imageUrl: u.thumbnailUrl || '',
                                               description: `Voucher resmi mitra UMKM ${u.businessName} (${u.address})`,
                                               isActive: true,
                                               createdAt: new Date().toISOString(),
@@ -2517,9 +2543,35 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                       });
                                       if (ok) {
                                         try {
+                                          const nameKey = String(u.businessName || '').trim().toLowerCase();
+                                          const rewardsSnap = await getDocs(collection(db, 'rewards'));
+                                          const rewardRefs: any[] = [];
+                                          rewardsSnap.forEach((d) => {
+                                            const rd: any = d.data();
+                                            const sameId = String(rd.umkmId || '') === String(u.id);
+                                            const sameName =
+                                              nameKey !== '' &&
+                                              String(rd.umkmName || '').trim().toLowerCase() === nameKey;
+                                            const titleMatch =
+                                              nameKey !== '' &&
+                                              String(rd.title || '').toLowerCase().includes(nameKey);
+                                            const isUmkmReward =
+                                              rd.rewardType === 'umkm' ||
+                                              rd.voucherType === 'umkm' ||
+                                              rd.category === 'Voucher UMKM';
+                                            if (sameId || (isUmkmReward && (sameName || titleMatch))) {
+                                              rewardRefs.push(d.ref);
+                                            }
+                                          });
+
+                                          await Promise.all(rewardRefs.map((ref) => deleteDoc(ref)));
                                           await deleteDoc(doc(db, 'umkm_partners', u.id));
-                                          feedback.toast.success('Data UMKM dihapus.');
-                                        } catch {
+
+                                          feedback.toast.success(
+                                            `Data UMKM "${u.businessName}" & ${rewardRefs.length} voucher terkait berhasil dihapus.`
+                                          );
+                                        } catch (err) {
+                                          console.error('Gagal menghapus data UMKM:', err);
                                           feedback.toast.error('Gagal menghapus data UMKM.');
                                         }
                                       }
@@ -2839,6 +2891,12 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                             <p className="text-[10px] font-black uppercase tracking-widest text-stone-400">{c.displayName || c.userEmail}</p>
                             <h4 className="font-bold text-stone-900">{c.title}</h4>
                             <p className="text-xs text-stone-500 mt-1">{c.date}</p>
+                            {c.voucherCode && (
+                              <p className="mt-1.5 inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                                {c.voucherCode}
+                                {c.umkmName ? <span className="font-sans font-bold text-stone-500">· {c.umkmName}</span> : null}
+                              </p>
+                            )}
                           </div>
                           <div className="text-right">
                             <p className={`text-sm font-black uppercase tracking-widest ${c.status === 'Success' ? 'text-emerald-600' : 'text-red-600'}`}>{c.status}</p>

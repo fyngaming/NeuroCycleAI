@@ -113,6 +113,10 @@ import DesktopSidebar from './components/navigation/DesktopSidebar';
 import HomeInfoBanner from './components/home/HomeInfoBanner';
 import AppFooter from './components/navigation/AppFooter';
 import { EcoLoader } from './components/ui/EcoLoader';
+import { UmkmThumbnail } from './components/umkm/UmkmThumbnail';
+import { EVoucherModal, type EVoucherData } from './components/umkm/EVoucherModal';
+import { UMKM_CATEGORIES, resolveUmkmCategory, isUmkmVoucher } from './lib/umkmCategories';
+import { generateVoucherCode } from './lib/voucherCode';
 import type { UserBadge } from './types';
 
 const MapContainer = lazy(() => import('./components/MapContainer').then((m) => ({ default: m.MapContainer })));
@@ -193,6 +197,17 @@ interface ClaimHistoryItem {
   status: 'Pending' | 'Success' | 'Rejected';
   userEmail?: string;
   userUid?: string;
+  isUmkmVoucher?: boolean;
+  voucherCode?: string;
+  rewardId?: string;
+  umkmName?: string;
+  umkmPhone?: string;
+  umkmInstagram?: string;
+  umkmAddress?: string;
+  umkmCategory?: string;
+  umkmCategoryLabel?: string;
+  imageUrl?: string;
+  notes?: string;
 }
 
 export interface UserData {
@@ -268,6 +283,7 @@ const RedemptionCenter = ({
   const [offers, setOffers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState<string>('Semua');
+  const [selectedUmkmCategory, setSelectedUmkmCategory] = useState<string>('Semua');
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
@@ -305,20 +321,37 @@ const RedemptionCenter = ({
         (offer.category || '').toLowerCase() === selectedCategory.toLowerCase() ||
         (selectedCategory === 'Donasi' && (offer.category || '').toLowerCase().includes('donasi'));
       if (!catMatch) return false;
+      if (selectedCategory === 'Voucher UMKM' && selectedUmkmCategory !== 'Semua') {
+        const offerCat = resolveUmkmCategory(offer.umkmCategory || offer.umkmCategoryLabel);
+        if (offerCat.id !== selectedUmkmCategory) return false;
+      }
       if (!q) return true;
       return (
         (offer.title || '').toLowerCase().includes(q) ||
         (offer.category || '').toLowerCase().includes(q) ||
-        (offer.umkmName || '').toLowerCase().includes(q)
+        (offer.umkmName || '').toLowerCase().includes(q) ||
+        (offer.umkmCategoryLabel || '').toLowerCase().includes(q)
       );
     });
-  }, [offers, selectedCategory, searchQuery]);
+  }, [offers, selectedCategory, selectedUmkmCategory, searchQuery]);
 
   const renderOfferIcon = (offer: any) => {
+    if (isUmkmVoucher(offer)) {
+      return (
+        <UmkmThumbnail
+          imageUrl={offer.imageUrl}
+          category={offer.umkmCategory || offer.umkmCategoryLabel || offer.category}
+          title={offer.title}
+          className="w-full h-full"
+          iconSize={24}
+          roundedClassName="rounded-2xl"
+        />
+      );
+    }
     if (offer.imageUrl) {
       return (
         <img
-          src={offer.imageUrl}
+          src={normalizePhotoUrl(offer.imageUrl)}
           alt={offer.title}
           className="w-full h-full object-cover rounded-2xl"
           onError={(e) => {
@@ -392,7 +425,10 @@ const RedemptionCenter = ({
               <button
                 key={cat}
                 type="button"
-                onClick={() => setSelectedCategory(cat)}
+                onClick={() => {
+                  setSelectedCategory(cat);
+                  if (cat !== 'Voucher UMKM') setSelectedUmkmCategory('Semua');
+                }}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${selectedCategory === cat
                   ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-200'
                   : 'bg-white text-stone-600 border border-stone-200 hover:border-emerald-300'
@@ -402,6 +438,35 @@ const RedemptionCenter = ({
               </button>
             ))}
           </div>
+
+          {selectedCategory === 'Voucher UMKM' && (
+            <div className="flex items-center gap-2 overflow-x-auto hide-scrollbar pb-1">
+              <span className="text-[10px] font-black uppercase tracking-widest text-stone-400 shrink-0">Jenis usaha</span>
+              <button
+                type="button"
+                onClick={() => setSelectedUmkmCategory('Semua')}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap border transition-all cursor-pointer ${selectedUmkmCategory === 'Semua'
+                  ? 'bg-amber-500 text-white border-amber-500'
+                  : 'bg-white text-stone-600 border-stone-200 hover:border-amber-300'
+                  }`}
+              >
+                Semua
+              </button>
+              {UMKM_CATEGORIES.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setSelectedUmkmCategory(cat.id)}
+                  className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap border transition-all cursor-pointer ${selectedUmkmCategory === cat.id
+                    ? 'bg-amber-500 text-white border-amber-500'
+                    : 'bg-white text-stone-600 border-stone-200 hover:border-amber-300'
+                    }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {loading ? (
@@ -441,44 +506,94 @@ const RedemptionCenter = ({
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {filteredOffers.map((offer, idx) => (
-              <motion.div
-                key={offer.id || idx}
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: Math.min(idx * 0.04, 0.25) }}
-                className="bg-white p-5 rounded-4xl border border-stone-100 shadow-sm flex items-center gap-4 group card-interactive"
-              >
-                <div className="w-14 h-14 bg-stone-50 rounded-2xl flex items-center justify-center group-hover:scale-105 transition-transform overflow-hidden shrink-0 border border-stone-100">
-                  {renderOfferIcon(offer)}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <p className="text-[10px] font-black text-emerald-700/70 uppercase tracking-widest truncate">{offer.category}</p>
-                    {offer.umkmName && (
-                      <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-md truncate max-w-[110px]">
-                        {offer.umkmName}
-                      </span>
-                    )}
-                  </div>
-                  <h4 className="font-bold text-stone-800 truncate">{offer.title}</h4>
-                  <div className="flex items-center gap-1.5 mt-1">
-                    <Coins size={12} className="text-amber-500" />
-                    <span className="text-xs font-bold text-amber-600">{offer.points.toLocaleString()} NP</span>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setSelectedOffer(offer)}
-                  disabled={points < offer.points}
-                  className={`py-3 px-5 rounded-2xl font-bold text-xs shadow-sm transition-all shrink-0 cursor-pointer ${points >= offer.points
-                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-100 active:scale-95'
-                    : 'bg-stone-100 text-stone-300 pointer-events-none'
-                    }`}
+            {filteredOffers.map((offer, idx) => {
+              const umkm = isUmkmVoucher(offer);
+              const umkmCat = resolveUmkmCategory(offer.umkmCategory || offer.umkmCategoryLabel || offer.category);
+              return (
+                <motion.div
+                  key={offer.id || idx}
+                  initial={{ opacity: 0, y: 16 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: Math.min(idx * 0.04, 0.25) }}
+                  className={
+                    umkm
+                      ? 'bg-white rounded-[28px] border border-amber-100 shadow-sm overflow-hidden flex flex-col group card-interactive'
+                      : 'bg-white p-5 rounded-4xl border border-stone-100 shadow-sm flex items-center gap-4 group card-interactive'
+                  }
                 >
-                  {points >= offer.points ? 'Tukar' : 'Kurang'}
-                </button>
-              </motion.div>
-            ))}
+                  {umkm ? (
+                    <>
+                      <div className="relative h-32 w-full overflow-hidden bg-stone-50">
+                        <UmkmThumbnail
+                          imageUrl={offer.imageUrl}
+                          category={offer.umkmCategory || offer.umkmCategoryLabel || offer.category}
+                          title={offer.title}
+                          className="w-full h-full group-hover:scale-105 transition-transform duration-500"
+                          iconSize={44}
+                          roundedClassName="rounded-none"
+                        />
+                        <span className="absolute top-2.5 left-2.5 text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-lg bg-white/90 text-amber-700 shadow-sm">
+                          Kartu Voucher UMKM
+                        </span>
+                        <span className={`absolute top-2.5 right-2.5 text-[9px] font-bold px-2 py-1 rounded-lg bg-white/90 ${umkmCat.textClass} shadow-sm`}>
+                          {umkmCat.label}
+                        </span>
+                      </div>
+                      <div className="p-4 flex flex-col flex-1 gap-1.5">
+                        {offer.umkmName && (
+                          <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-md self-start max-w-full truncate">
+                            {offer.umkmName}
+                          </span>
+                        )}
+                        <h4 className="font-bold text-stone-800 leading-snug line-clamp-2 min-h-[2.5rem]">{offer.title}</h4>
+                        <div className="mt-auto flex items-center justify-between gap-2 pt-2">
+                          <div className="flex items-center gap-1.5">
+                            <Coins size={13} className="text-amber-500" />
+                            <span className="text-xs font-bold text-amber-600">{offer.points.toLocaleString()} NP</span>
+                          </div>
+                          <button
+                            onClick={() => setSelectedOffer(offer)}
+                            disabled={points < offer.points}
+                            className={`py-2.5 px-5 rounded-2xl font-bold text-xs shadow-sm transition-all shrink-0 cursor-pointer ${points >= offer.points
+                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-100 active:scale-95'
+                              : 'bg-stone-100 text-stone-300 pointer-events-none'
+                              }`}
+                          >
+                            {points >= offer.points ? 'Tukar' : 'Kurang'}
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="w-14 h-14 bg-stone-50 rounded-2xl flex items-center justify-center group-hover:scale-105 transition-transform overflow-hidden shrink-0 border border-stone-100">
+                        {renderOfferIcon(offer)}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-[10px] font-black text-emerald-700/70 uppercase tracking-widest truncate">{offer.category}</p>
+                        </div>
+                        <h4 className="font-bold text-stone-800 truncate">{offer.title}</h4>
+                        <div className="flex items-center gap-1.5 mt-1">
+                          <Coins size={12} className="text-amber-500" />
+                          <span className="text-xs font-bold text-amber-600">{offer.points.toLocaleString()} NP</span>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => setSelectedOffer(offer)}
+                        disabled={points < offer.points}
+                        className={`py-3 px-5 rounded-2xl font-bold text-xs shadow-sm transition-all shrink-0 cursor-pointer ${points >= offer.points
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-100 active:scale-95'
+                          : 'bg-stone-100 text-stone-300 pointer-events-none'
+                          }`}
+                      >
+                        {points >= offer.points ? 'Tukar' : 'Kurang'}
+                      </button>
+                    </>
+                  )}
+                </motion.div>
+              );
+            })}
           </div>
         )}
 
@@ -536,8 +651,8 @@ const RedemptionCenter = ({
                   onClick={handleClaim}
                   className="w-full py-4 bg-emerald-600 text-white rounded-2xl font-bold text-lg shadow-xl shadow-emerald-200 active:scale-95 transition-all flex items-center justify-center gap-3"
                 >
-                  <Instagram size={20} />
-                  DM Admin Instagram
+                  {isUmkmVoucher(selectedOffer) ? <ScanLine size={20} /> : <Instagram size={20} />}
+                  {isUmkmVoucher(selectedOffer) ? 'Terbitkan E-Voucher' : 'DM Admin Instagram'}
                 </button>
                 <button
                   onClick={() => setSelectedOffer(null)}
@@ -548,7 +663,9 @@ const RedemptionCenter = ({
               </div>
 
               <p className="text-[10px] text-stone-300 text-center mt-6 uppercase font-black tracking-widest leading-relaxed">
-                Poin terpotong otomatis &<br />Instagram DM admin akan terbuka
+                {isUmkmVoucher(selectedOffer)
+                  ? <>Kartu Voucher UMKM diterbitkan &<br />poin langsung terpotong</>
+                  : <>Poin terpotong otomatis &<br />Instagram DM admin akan terbuka</>}
               </p>
             </motion.div>
           </motion.div>
@@ -863,6 +980,7 @@ const UserDashboard = ({
   onShowUserDeposit,
   onOpenLeaderboard,
   onOpenAchievements,
+  onOpenEVoucher,
   isDesktop = false
 }: {
   userData: UserData;
@@ -877,6 +995,7 @@ const UserDashboard = ({
   onShowUserDeposit?: () => void;
   onOpenLeaderboard?: () => void;
   onOpenAchievements?: () => void;
+  onOpenEVoucher?: (claim: ClaimHistoryItem) => void;
   isDesktop?: boolean;
 }) => {
   const [activeTab, setActiveTab] = useState<'scan' | 'deposit' | 'claim' | 'transactions'>('scan');
@@ -1509,7 +1628,8 @@ const UserDashboard = ({
                       claim.title?.toLowerCase().includes('hadiah juara') ||
                       claim.id?.startsWith('lb_claim')
                     );
-                    const claimCode = `NC-${String(claim.id || '').slice(0, 8).toUpperCase()}`;
+                    const claimCode = claim.voucherCode || `NC-${String(claim.id || '').slice(0, 8).toUpperCase()}`;
+                    const isEvoucher = Boolean(claim.isUmkmVoucher);
 
                     return (
                       <div
@@ -1525,6 +1645,8 @@ const UserDashboard = ({
                             }`}>
                             {isLeaderboardReward ? (
                               <Trophy size={22} className="text-amber-600" />
+                            ) : isEvoucher ? (
+                              <ScanLine size={22} />
                             ) : (
                               <Sparkles size={24} />
                             )}
@@ -1557,30 +1679,49 @@ const UserDashboard = ({
                               claim.status === 'Rejected' ? 'bg-red-50 text-red-500 border border-red-200' :
                                 'bg-amber-50 text-amber-600 border border-amber-200'
                               }`}>
-                              {claim.status === 'Success' ? 'Diterima' : claim.status === 'Rejected' ? 'Ditolak' : 'Menunggu'}
+                              {isEvoucher && claim.status === 'Success'
+                                ? 'E-Voucher'
+                                : claim.status === 'Success'
+                                  ? 'Diterima'
+                                  : claim.status === 'Rejected'
+                                    ? 'Ditolak'
+                                    : 'Menunggu'}
                             </span>
                           </div>
                         </div>
                         {!isLeaderboardReward && claim.status !== 'Rejected' && (
                           <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-stone-100">
                             <div className="flex items-center gap-2 min-w-0">
-                              <span className="text-[10px] font-black uppercase tracking-wider text-stone-400">Kode Klaim:</span>
+                              <span className="text-[10px] font-black uppercase tracking-wider text-stone-400">
+                                {isEvoucher ? 'Kode Voucher:' : 'Kode Klaim:'}
+                              </span>
                               <code className="px-2.5 py-0.5 bg-stone-100 text-stone-800 rounded-lg font-mono text-xs font-bold border border-stone-200 truncate">
                                 {claimCode}
                               </code>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard.writeText(claimCode)
-                                  .then(() => feedback.toast.success(`Kode ${claimCode} disalin ke clipboard.`))
-                                  .catch(() => feedback.toast.error('Gagal menyalin kode klaim.'));
-                              }}
-                              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-black uppercase tracking-wider border border-emerald-200 transition-colors cursor-pointer shrink-0"
-                            >
-                              <Copy size={12} />
-                              <span>Salin Kode</span>
-                            </button>
+                            {isEvoucher && onOpenEVoucher ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenEVoucher(claim)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 text-[10px] font-black uppercase tracking-wider border border-amber-200 transition-colors cursor-pointer shrink-0"
+                              >
+                                <ScanLine size={12} />
+                                <span>Lihat Voucher</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(claimCode)
+                                    .then(() => feedback.toast.success(`Kode ${claimCode} disalin ke clipboard.`))
+                                    .catch(() => feedback.toast.error('Gagal menyalin kode klaim.'));
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-black uppercase tracking-wider border border-emerald-200 transition-colors cursor-pointer shrink-0"
+                              >
+                                <Copy size={12} />
+                                <span>Salin Kode</span>
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -4348,6 +4489,7 @@ export default function App() {
   const [showPartnerSelfSubmit, setShowPartnerSelfSubmit] = useState(false);
   const [showInstRegisterModal, setShowInstRegisterModal] = useState(false);
   const [showUmkmRegister, setShowUmkmRegister] = useState(false);
+  const [issuedEVoucher, setIssuedEVoucher] = useState<EVoucherData | null>(null);
   const [showPartnerOnboard, setShowPartnerOnboard] = useState(false);
   const [showPartnerDashboard, setShowPartnerDashboard] = useState(false);
   const [showPartnerTx, setShowPartnerTx] = useState(false);
@@ -5343,17 +5485,37 @@ export default function App() {
   const handleClaimReward = async (offer: any) => {
     if (userData.points < offer.points) return;
 
+    const isUmkm = isUmkmVoucher(offer);
+    const voucherCode = isUmkm ? generateVoucherCode(offer.umkmName) : undefined;
     const newPoints = userData.points - offer.points;
     const today = new Date().toLocaleString('id-ID');
+    const claimId = Math.random().toString(36).substr(2, 9);
+    const claimUserUid = user?.uid || userData.uid || '';
+    const claimUserEmail = userData.email || user?.email || '';
 
     const newClaim: ClaimHistoryItem = {
-      id: Math.random().toString(36).substr(2, 9),
+      id: claimId,
       title: offer.title,
       points: offer.points,
       date: today,
-      status: 'Pending',
-      userEmail: userData.email || user?.email || '',
-      userUid: user?.uid || userData.uid || ''
+      status: isUmkm ? 'Success' : 'Pending',
+      userEmail: claimUserEmail,
+      userUid: claimUserUid,
+      ...(isUmkm
+        ? {
+            isUmkmVoucher: true,
+            voucherCode,
+            rewardId: offer.id,
+            umkmName: offer.umkmName,
+            umkmPhone: offer.umkmPhone,
+            umkmInstagram: offer.umkmInstagram,
+            umkmAddress: offer.umkmAddress,
+            umkmCategory: offer.umkmCategory,
+            umkmCategoryLabel: offer.umkmCategoryLabel,
+            imageUrl: offer.imageUrl,
+            notes: offer.notes,
+          }
+        : {}),
     };
 
     const updatedData = {
@@ -5370,8 +5532,8 @@ export default function App() {
         type: 'claim_reward_failed',
         message: e?.message || 'Gagal mengajukan klaim hadiah',
         context: 'claim_reward',
-        userId: user?.uid || userData.uid,
-        userEmail: userData.email || user?.email || '',
+        userId: claimUserUid,
+        userEmail: claimUserEmail,
         functionName: 'handleClaimReward',
         stack: e instanceof Error ? e.stack : undefined,
         metadata: { rewardTitle: offer.title, points: offer.points }
@@ -5380,9 +5542,65 @@ export default function App() {
       return;
     }
 
+    // === Khusus Voucher UMKM: terbitkan E-Voucher otomatis ===
+    if (isUmkm) {
+      try {
+        await addDoc(collection(db, 'issued_vouchers'), {
+          code: voucherCode,
+          claimId,
+          rewardId: offer.id || '',
+          title: offer.title,
+          points: offer.points,
+          userUid: claimUserUid,
+          userEmail: claimUserEmail,
+          userName: userData.displayName || '',
+          umkmId: offer.umkmId || '',
+          umkmName: offer.umkmName || '',
+          umkmPhone: offer.umkmPhone || '',
+          umkmInstagram: offer.umkmInstagram || '',
+          umkmAddress: offer.umkmAddress || '',
+          umkmCategory: offer.umkmCategory || '',
+          umkmCategoryLabel: offer.umkmCategoryLabel || '',
+          notes: offer.notes || '',
+          imageUrl: offer.imageUrl || '',
+          status: 'issued',
+          issuedAt: new Date().toISOString(),
+        });
+      } catch (err: any) {
+        await logError({
+          severity: 'ERROR',
+          type: 'issue_voucher_failed',
+          message: err?.message || 'Gagal mencatat E-Voucher UMKM',
+          context: 'issue_voucher',
+          userId: claimUserUid,
+          userEmail: claimUserEmail,
+          functionName: 'handleClaimReward',
+          stack: err instanceof Error ? err.stack : undefined,
+          metadata: { voucherCode, rewardId: offer.id, title: offer.title }
+        });
+      }
+
+      setIssuedEVoucher({
+        code: voucherCode as string,
+        title: offer.title,
+        points: offer.points,
+        date: today,
+        umkmName: offer.umkmName,
+        umkmPhone: offer.umkmPhone,
+        umkmInstagram: offer.umkmInstagram,
+        umkmAddress: offer.umkmAddress,
+        umkmCategory: offer.umkmCategory,
+        umkmCategoryLabel: offer.umkmCategoryLabel,
+        imageUrl: offer.imageUrl,
+        notes: offer.notes,
+      });
+      feedback.toast.success(`E-Voucher ${voucherCode} berhasil diterbitkan!`);
+      return;
+    }
+
     const adminIG = 'neurocycle.id';
     const dmMessage = encodeURIComponent(
-      `Halo Admin NeuroCycle! 👋\n\nSaya ingin menukarkan poin saya:\n\n🎁 Hadiah: ${offer.title}\n💰 Poin: ${offer.points} NP\n🆔 ID Klaim: ${newClaim.id}\n📧 Email: ${userData.email}\n\nMohon konfirmasi dan instruksi selanjutnya. Terima kasih!`
+      `Halo Admin NeuroCycle! 👋\n\nSaya ingin menukarkan poin saya:\n\n🎁 Hadiah: ${offer.title}\n💰 Poin: ${offer.points} NP\n🆔 ID Klaim: ${newClaim.id}\n📧 Email: ${userData.email}\n\nMohon konfirmasi dan instruksi selanjutnya. Terima kasih!`
     );
     const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
     const instagramUrl = isMobile
@@ -6215,6 +6433,20 @@ export default function App() {
             onShowUserDeposit={() => setShowUserDeposit(true)}
             onOpenLeaderboard={() => setState('leaderboard')}
             onOpenAchievements={() => setShowAchievementModal(true)}
+            onOpenEVoucher={(claim) => setIssuedEVoucher({
+              code: claim.voucherCode || `NC-${String(claim.id || '').slice(0, 8).toUpperCase()}`,
+              title: claim.title,
+              points: claim.points,
+              date: claim.date,
+              umkmName: claim.umkmName,
+              umkmPhone: claim.umkmPhone,
+              umkmInstagram: claim.umkmInstagram,
+              umkmAddress: claim.umkmAddress,
+              umkmCategory: claim.umkmCategory,
+              umkmCategoryLabel: claim.umkmCategoryLabel,
+              imageUrl: claim.imageUrl,
+              notes: claim.notes,
+            })}
             isDesktop={isDesktop}
           />
         )}
@@ -6749,7 +6981,16 @@ export default function App() {
           {showUmkmRegister && (
             <UmkmRegisterModal
               onClose={() => setShowUmkmRegister(false)}
-              onSuccess={() => setShowUmkmRegister(false)}
+            />
+          )}
+        </AnimatePresence>
+
+        {/* E-Voucher UMKM otomatis setelah klaim */}
+        <AnimatePresence>
+          {issuedEVoucher && (
+            <EVoucherModal
+              voucher={issuedEVoucher}
+              onClose={() => setIssuedEVoucher(null)}
             />
           )}
         </AnimatePresence>

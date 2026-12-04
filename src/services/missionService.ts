@@ -110,7 +110,12 @@ export const updateMissionProgress = async (
 ) => {
   const id = `${userId}_${missionId}`;
   const ref = doc(db, 'missionProgress', id);
-  await setDoc(ref, updates, { merge: true });
+  const now = new Date().toISOString();
+  const payload: Partial<MissionProgress> = { ...updates, updatedAt: now };
+  if (updates.completed === true) {
+    payload.completedAt = now;
+  }
+  await setDoc(ref, payload, { merge: true });
 };
 
 export const claimMissionReward = async (
@@ -181,10 +186,14 @@ export const reviewProof = async (
       const progress = progressSnap.data() as MissionProgress;
       const newCurrent = progress.current + 1;
       const completed = newCurrent >= progress.target;
-      await updateDoc(doc(db, 'missionProgress', progressId), {
+      const now = new Date().toISOString();
+      const updates: Record<string, any> = {
         current: newCurrent,
         completed,
-      });
+        updatedAt: now,
+      };
+      if (completed && !progress.completedAt) updates.completedAt = now;
+      await updateDoc(doc(db, 'missionProgress', progressId), updates);
     }
   }
 };
@@ -200,13 +209,18 @@ export const submitQuizResults = async (
 ) => {
   const progressId = `${userId}_${missionId}`;
   const completed = score >= Math.ceil(totalQuestions * 0.7);
-  
-  await setDoc(doc(db, 'missionProgress', progressId), {
+  const now = new Date().toISOString();
+
+  const payload: Partial<MissionProgress> = {
     quizAnswers: answers,
     quizScore: score,
     current: completed ? 1 : 0,
     completed,
-  }, { merge: true });
+    updatedAt: now,
+  };
+  if (completed) payload.completedAt = now;
+
+  await setDoc(doc(db, 'missionProgress', progressId), payload, { merge: true });
 };
 
 // ─── Articles ─────────────────────────────────────────────────────
@@ -267,14 +281,19 @@ export const approvePhotoProof = async (
     const newCurrent = Math.min(currentProgress + 1, target);
     const completed = newCurrent >= target;
     const newProofImages = [pendingImage];
+    const now = new Date().toISOString();
 
-    await setDoc(doc(db, 'missionProgress', `${userId}_${missionId}`), {
+    const updates: Record<string, any> = {
       current: newCurrent,
       completed,
       proofStatus: 'approved',
       pendingProofImage: null,
       proofImages: newProofImages,
-    }, { merge: true });
+      updatedAt: now,
+    };
+    if (completed) updates.completedAt = now;
+
+    await setDoc(doc(db, 'missionProgress', `${userId}_${missionId}`), updates, { merge: true });
 
     const newNotif = {
       id: Math.random().toString(36).substr(2, 9),
