@@ -3992,20 +3992,47 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                     ))}
                                   </div>
                                 )}
-                                {p.mission?.type === 'photo_proof' && p.proofImages?.length > 0 && (
-                                  <div className="flex gap-2 flex-wrap">
-                                    {p.proofImages.map((img: string, idx: number) => (
-                                      <button key={idx}
-                                        onClick={() => setSelectedProof({ image: img, user: p.user?.displayName || 'User', mission: p.mission?.title || '' })}
-                                        className="w-10 h-10 rounded-xl overflow-hidden border-2 border-emerald-200 hover:border-emerald-500 transition-colors">
-                                        <img src={img} alt="Bukti" className="w-full h-full object-cover" />
-                                      </button>
-                                    ))}
-                                  </div>
-                                )}
-                                {p.mission?.type === 'scan' && <p className="text-[10px] text-emerald-600 font-bold">{p.current}x scan</p>}
-                                {p.mission?.type === 'deposit' && <p className="text-[10px] text-teal-600 font-bold">{p.current}x setor</p>}
+                                {(() => {
+                                  // Kumpulkan bukti foto untuk misi yang melibatkan bukti:
+                                  // upload foto, scan sampah, dan setor sampah.
+                                  const proofImgs: string[] = [];
+                                  if (p.mission?.type === 'photo_proof') {
+                                    proofImgs.push(...(p.proofImages || []));
+                                    if (p.pendingProofImage) proofImgs.push(p.pendingProofImage);
+                                  }
+                                  if (p.mission?.type === 'scan') {
+                                    (p.user?.scanHistory || []).slice(0, 4).forEach((s: any) => {
+                                      const img = normalizePhotoUrl(s.image || s.photoUrl || s.thumbnailBase64 || '');
+                                      if (img) proofImgs.push(img);
+                                    });
+                                  }
+                                  if (p.mission?.type === 'deposit') {
+                                    (p.user?.depositHistory || []).slice(0, 4).forEach((d: any) => {
+                                      const img = normalizePhotoUrl(d.image || d.photoUrl || d.proofImage || '');
+                                      if (img) proofImgs.push(img);
+                                    });
+                                  }
+                                  const uniqueImgs = Array.from(new Set(proofImgs.filter(Boolean)));
+                                  if (uniqueImgs.length === 0) return null;
+                                  return (
+                                    <div className="flex gap-2 flex-wrap">
+                                      {uniqueImgs.map((img: string, idx: number) => (
+                                        <button key={idx}
+                                          onClick={() => setSelectedProof({ image: img, user: p.user?.displayName || 'User', mission: p.mission?.title || '' })}
+                                          className="w-10 h-10 rounded-xl overflow-hidden border-2 border-emerald-200 hover:border-emerald-500 transition-colors"
+                                          title="Lihat bukti foto">
+                                          <img src={img} alt="Bukti" className="w-full h-full object-cover" />
+                                        </button>
+                                      ))}
+                                    </div>
+                                  );
+                                })()}
+                                {p.mission?.type === 'scan' && <p className="text-[10px] text-emerald-600 font-bold mt-1">{p.current}x scan</p>}
+                                {p.mission?.type === 'deposit' && <p className="text-[10px] text-teal-600 font-bold mt-1">{p.current}x setor</p>}
                                 {p.mission?.type === 'login' && <p className="text-[10px] text-blue-600 font-bold">Login ✓</p>}
+                                {p.mission?.type === 'photo_proof' && ((p.proofImages?.length || 0) > 0 || !!p.pendingProofImage) && (
+                                  <p className="text-[10px] text-orange-600 font-bold mt-1">Bukti foto</p>
+                                )}
                               </td>
                               <td className="px-6 py-5">
                                 <div className="flex items-center gap-2">

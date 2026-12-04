@@ -4500,6 +4500,36 @@ export default function App() {
   const notificationsBootstrappedRef = useRef(false);
   const authHandledRef = useRef(false);
 
+  // Simpan ID setoran yang popup "Setoran Berhasil" sudah pernah ditampilkan.
+  // Disimpan di localStorage supaya popup hanya muncul 1x per setoran,
+  // tidak muncul lagi saat user menyelesaikan misi lain atau membuka ulang app.
+  const shownDepositPopupRef = useRef<Set<string>>(
+    (() => {
+      try {
+        const stored = JSON.parse(localStorage.getItem('neurocycle_shown_deposit_popups') || '[]');
+        return new Set<string>(Array.isArray(stored) ? stored : []);
+      } catch {
+        return new Set<string>();
+      }
+    })()
+  );
+
+  const showDepositPopupOnce = (payload: DepositSuccessData): boolean => {
+    const id = payload.id;
+    if (!id || shownDepositPopupRef.current.has(id)) return false;
+    shownDepositPopupRef.current.add(id);
+    try {
+      localStorage.setItem(
+        'neurocycle_shown_deposit_popups',
+        JSON.stringify(Array.from(shownDepositPopupRef.current).slice(-50))
+      );
+    } catch {
+      /* localStorage tidak tersedia — abaikan */
+    }
+    setDepositSuccessData(payload);
+    return true;
+  };
+
   // View Mode: Desktop vs Mobile
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     try {
@@ -4593,16 +4623,19 @@ export default function App() {
       const isFresh = !latestDep.timestamp || (Date.now() - Number(latestDep.timestamp) < 15 * 60 * 1000);
       if (isFresh) {
         seenNotificationIdsRef.current.add(latestDep.id);
-        setShowUserQR(false);
-        setState((prev) => (prev === 'waste_bank_verify' ? 'main' : prev));
-        setDepositSuccessData({
-          id: latestDep.id,
-          partnerName: latestDep.partnerName || latestDep.location || 'Bank Sampah',
-          totalPoints: Number(latestDep.totalPoints || 0),
-          totalWeight: Number(latestDep.totalWeight || 0),
-          items: latestDep.items || [],
-          date: latestDep.date || new Date().toLocaleString('id-ID'),
-        });
+        // Hanya tampilkan popup sekali per setoran. Kalau sudah pernah tampil, jangan ulangi.
+        if (!shownDepositPopupRef.current.has(latestDep.id)) {
+          setShowUserQR(false);
+          setState((prev) => (prev === 'waste_bank_verify' ? 'main' : prev));
+          showDepositPopupOnce({
+            id: latestDep.id,
+            partnerName: latestDep.partnerName || latestDep.location || 'Bank Sampah',
+            totalPoints: Number(latestDep.totalPoints || 0),
+            totalWeight: Number(latestDep.totalWeight || 0),
+            items: latestDep.items || [],
+            date: latestDep.date || new Date().toLocaleString('id-ID'),
+          });
+        }
         return;
       } else {
         seenNotificationIdsRef.current.add(latestDep.id);
@@ -4620,16 +4653,20 @@ export default function App() {
     seenNotificationIdsRef.current = new Set(notifications.map((n) => n.id));
 
     if (newApproval) {
-      setShowUserQR(false);
-      setState((prev) => (prev === 'waste_bank_verify' ? 'main' : prev));
-      setDepositSuccessData({
-        id: newApproval.depositId || newApproval.id,
-        partnerName: (newApproval as any).partnerName || 'Bank Sampah',
-        totalPoints: Number(newApproval.totalPoints || 0),
-        totalWeight: Number(newApproval.totalWeight || 0),
-        items: newApproval.depositItems || (newApproval as any).items || [],
-        date: newApproval.date || new Date().toLocaleString('id-ID'),
-      });
+      const depositId = newApproval.depositId || newApproval.id;
+      // Popup setoran berhasil hanya untuk setoran yang belum pernah ditampilkan.
+      if (!shownDepositPopupRef.current.has(depositId)) {
+        setShowUserQR(false);
+        setState((prev) => (prev === 'waste_bank_verify' ? 'main' : prev));
+        showDepositPopupOnce({
+          id: depositId,
+          partnerName: (newApproval as any).partnerName || 'Bank Sampah',
+          totalPoints: Number(newApproval.totalPoints || 0),
+          totalWeight: Number(newApproval.totalWeight || 0),
+          items: newApproval.depositItems || (newApproval as any).items || [],
+          date: newApproval.date || new Date().toLocaleString('id-ID'),
+        });
+      }
       handleMarkAsRead(newApproval.id);
     }
   }, [userData.notifications, (userData as any).latestApprovedDeposit]);
@@ -5641,7 +5678,7 @@ export default function App() {
       className={`min-h-screen transition-all duration-300 bg-[#fafaf9] ${
         isDesktop
           ? 'w-full flex'
-          : 'max-w-md mx-auto pb-32 shadow-2xl relative border-x border-stone-200/60'
+          : 'w-full max-w-md mx-auto pb-32 shadow-2xl relative border-x border-stone-200/60 overflow-x-hidden'
       }`}
     >
       {/* Global View Mode Switcher: hanya tampil sebagai floating pill di Mobile Mode atau halaman login/welcome */}
@@ -5676,7 +5713,7 @@ export default function App() {
       )}
 
       {/* Main Content Area */}
-      <div className={isUserDesktopScreen ? "flex-1 min-w-0 min-h-screen flex flex-col overflow-x-hidden" : "w-full"}>
+      <div className={isUserDesktopScreen ? "flex-1 min-w-0 min-h-screen flex flex-col overflow-x-hidden" : "w-full min-w-0 overflow-x-hidden"}>
         <AnimatePresence mode="wait">
         {state === 'login' && (
           <LoginScreen
@@ -5915,59 +5952,91 @@ export default function App() {
                 </div>
               </div>
             ) : (
-              /* Mobile Header */
-              <div className="flex items-center justify-between mb-6 relative">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-11 h-11 rounded-2xl bg-white border border-stone-200/80 p-1.5 flex items-center justify-center shadow-xs shrink-0">
-                    <img src="/logo_NeuroCycle.webp" alt="NeuroCycle" className="w-full h-full object-contain" />
+              /* Mobile Header — compact & responsive */
+              <div className="mb-5">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-white border border-stone-200/80 p-1.5 flex items-center justify-center shadow-xs shrink-0">
+                      <img src="/logo_NeuroCycle.webp" alt="NeuroCycle" className="w-full h-full object-contain" />
+                    </div>
+                    <div className="min-w-0">
+                      <h1 className="text-base font-display font-black leading-tight tracking-tight">
+                        <span className="text-[#333333]">Neuro</span>
+                        <span className="text-[#10b981]">Cycle</span>
+                      </h1>
+                      <p className="text-[11px] font-medium text-stone-500 truncate mt-0.5">{userData.email || user?.email || 'Portal Pengguna'}</p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <h1 className="text-lg font-display font-black leading-tight tracking-tight">
-                      <span className="text-[#333333]">Neuro</span>
-                      <span className="text-[#10b981]">Cycle</span>
-                    </h1>
-                    <p className="text-xs font-medium text-stone-500 truncate mt-0.5">{userData.email || user?.email || 'Portal Pengguna'}</p>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      onClick={() => setShowNotifications(true)}
+                      aria-label="Buka notifikasi"
+                      className="relative w-10 h-10 bg-white rounded-2xl border border-stone-100 shadow-sm active:scale-95 transition-transform cursor-pointer flex items-center justify-center"
+                    >
+                      <Bell size={17} className="text-stone-400" />
+                      {userData.notifications.filter(n => !n.isRead).length > 0 && (
+                        <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full border-2 border-white" />
+                      )}
+                    </button>
+                    <button
+                      onClick={() => setState('about')}
+                      aria-label="Tentang aplikasi"
+                      className="w-10 h-10 bg-white rounded-2xl border border-stone-100 shadow-sm active:scale-95 transition-transform flex items-center justify-center"
+                    >
+                      <Info size={16} className="text-emerald-600" />
+                    </button>
+                    <button
+                      aria-label="Keluar dari aplikasi"
+                      onClick={async () => {
+                        const ok = await feedback.confirm({
+                          title: 'Keluar Aplikasi',
+                          message: 'Apakah Anda yakin ingin keluar dari aplikasi?',
+                          confirmLabel: 'Keluar',
+                          tone: 'danger',
+                        });
+                        if (ok) {
+                          await handleLogout();
+                        }
+                      }}
+                      className="w-10 h-10 bg-red-50 rounded-2xl border border-red-100 shadow-sm active:scale-95 transition-transform flex items-center justify-center text-red-600"
+                    >
+                      <LogOut size={16} />
+                    </button>
                   </div>
                 </div>
 
-                <div className="flex gap-2">
+                {/* Ringkasan NeuroFlame & NeuroPoints (mobile) */}
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
-                    onClick={() => setShowNotifications(true)}
-                    aria-label="Buka notifikasi"
-                    className="relative p-3 bg-white rounded-2xl border border-stone-100 shadow-sm active:scale-95 transition-transform cursor-pointer"
+                    onClick={() => setState('daily_missions')}
+                    className="flex items-center gap-2.5 bg-white rounded-2xl border border-amber-200/70 p-3 text-left shadow-xs active:scale-[0.98] transition-transform"
+                    title="Buka Misi Harian"
                   >
-                    <Bell size={18} className="text-stone-400" />
-                    {userData.notifications.filter(n => !n.isRead).length > 0 && (
-                      <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full border-2 border-white" />
-                    )}
-                  </button>
-                  <button
-                    aria-label="Keluar dari aplikasi"
-                    onClick={async () => {
-                      const ok = await feedback.confirm({
-                        title: 'Keluar Aplikasi',
-                        message: 'Apakah Anda yakin ingin keluar dari aplikasi?',
-                        confirmLabel: 'Keluar',
-                        tone: 'danger',
-                      });
-                      if (ok) {
-                        await handleLogout();
-                      }
-                    }}
-                    className="flex items-center gap-2 px-3 py-2 bg-red-50 rounded-2xl border border-red-100 shadow-sm active:scale-95 transition-transform"
-                  >
-                    <div className="w-5 h-5 bg-red-100 rounded-lg flex items-center justify-center text-red-600">
-                      <LogOut size={12} />
+                    <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                      <Flame size={18} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[9px] font-black uppercase tracking-widest text-stone-400">NeuroFlame</p>
+                      <p className="text-sm font-display font-black text-stone-800 leading-tight">
+                        {userData.streak || 1} <span className="text-[10px] text-stone-500 font-bold">Hari</span>
+                      </p>
                     </div>
                   </button>
                   <button
-                    onClick={() => setState('about')}
-                    className="flex items-center gap-2 px-3 py-2 bg-white rounded-2xl border border-stone-100 shadow-sm active:scale-95 transition-transform"
+                    onClick={() => setState('redemption')}
+                    className="flex items-center gap-2.5 bg-white rounded-2xl border border-emerald-200/70 p-3 text-left shadow-xs active:scale-[0.98] transition-transform"
+                    title="Tukar NeuroPoints"
                   >
-                    <div className="w-5 h-5 bg-emerald-100 rounded-lg flex items-center justify-center text-emerald-600">
-                      <Info size={12} />
+                    <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                      <Coins size={18} />
                     </div>
-                    <span className="text-[10px] font-black text-stone-500 uppercase tracking-widest hidden sm:inline">Tentang</span>
+                    <div className="min-w-0">
+                      <p className="text-[9px] font-black uppercase tracking-widest text-stone-400">NeuroPoints</p>
+                      <p className="text-sm font-display font-black text-stone-800 leading-tight truncate">
+                        {(userData.points || 0).toLocaleString('id-ID')} <span className="text-[10px] text-emerald-600 font-bold">NP</span>
+                      </p>
+                    </div>
                   </button>
                 </div>
               </div>
