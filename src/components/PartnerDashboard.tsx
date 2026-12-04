@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 
 import { collection, query, where, onSnapshot, doc, getDoc, getDocs, updateDoc, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -33,7 +34,7 @@ const uploadToImgBB = async (blob: Blob): Promise<string> => {
   }
   return normalizePhotoUrl(json.data.url);
 };
-import { WifiOff, RefreshCw, Loader2, Award, Clock, ShieldAlert, Check, AlertTriangle, X, Plus, Eye } from 'lucide-react';
+import { WifiOff, RefreshCw, Loader2, Award, Clock, ShieldAlert, Check, AlertTriangle, X, Plus, Eye, Search, Download, Scale, Coins, CheckCircle2, Phone, Building2 } from 'lucide-react';
 
 const WASTE_CATEGORIES = [
   { id: 'plastik', name: 'Plastik', pointsPerKg: 1000 },
@@ -84,6 +85,8 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
   const [approvingTxId, setApprovingTxId] = useState<string | null>(null);
   const [showAddTx, setShowAddTx] = useState(false);
   const [selectedPhotoPreview, setSelectedPhotoPreview] = useState<{ image: string; title: string; user?: string } | null>(null);
+  const [txSearch, setTxSearch] = useState('');
+  const [txStatusFilter, setTxStatusFilter] = useState<'all' | 'approved' | 'pending' | 'rejected' | 'flagged'>('all');
 
   useEffect(() => {
     if (!partnerId && !uid) return;
@@ -112,6 +115,78 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
   }, [partner?.institutionId]);
 
   const resolvedPartnerId = partner?.id || partnerId || '';
+
+  const partnerStats = useMemo(() => {
+    let totalWeightKg = 0;
+    let totalPoints = 0;
+    let pendingCount = 0;
+    txs.forEach((tx: any) => {
+      const w = Number(tx.totalWeight || tx.weight || 0);
+      const p = Number(tx.totalPoints || 0);
+      if (tx.status === 'approved') {
+        totalWeightKg += w;
+        totalPoints += p;
+      }
+      if (tx.status === 'pending' || tx.status === 'flagged' || tx.status === 'flagged_offline' || tx.status === 'flagged_for_review') {
+        pendingCount += 1;
+      }
+    });
+    return {
+      totalCount: txs.length,
+      totalWeightKg: Number(totalWeightKg.toFixed(1)),
+      totalPoints,
+      pendingCount,
+    };
+  }, [txs]);
+
+  const filteredTxs = useMemo(() => {
+    const q = txSearch.trim().toLowerCase();
+    return txs.filter((tx: any) => {
+      const isFlagged = tx.status === 'flagged' || tx.status === 'flagged_offline' || tx.status === 'flagged_for_review';
+      if (txStatusFilter === 'flagged' && !isFlagged) return false;
+      if (txStatusFilter !== 'all' && txStatusFilter !== 'flagged' && tx.status !== txStatusFilter) return false;
+      if (!q) return true;
+      const itemText = Array.isArray(tx.items) ? tx.items.map((i: any) => `${i.category || ''} ${i.name || ''}`).join(' ') : '';
+      return (
+        (tx.userName && tx.userName.toLowerCase().includes(q)) ||
+        (tx.userToken && tx.userToken.toLowerCase().includes(q)) ||
+        (tx.category && tx.category.toLowerCase().includes(q)) ||
+        itemText.toLowerCase().includes(q)
+      );
+    });
+  }, [txs, txSearch, txStatusFilter]);
+
+  const exportPartnerCsv = () => {
+    if (filteredTxs.length === 0) {
+      feedback.toast.warning('Tidak ada transaksi untuk diekspor.');
+      return;
+    }
+    const headers = ['Tanggal', 'Nasabah', 'Token QR', 'Kategori', 'Berat (kg)', 'Poin (NP)', 'Status'];
+    const escapeCsv = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const rows = filteredTxs.map((tx: any) => {
+      const summary = buildDepositSummary(tx);
+      const catLabel = summary.items.map((i) => `${i.name || i.category} (${i.weight}kg)`).join('; ');
+      return [
+        tx.createdAt ? new Date(tx.createdAt).toLocaleString('id-ID') : '-',
+        tx.userName || 'Nasabah',
+        tx.userToken || '-',
+        catLabel,
+        summary.totalWeight.toFixed(1),
+        summary.totalPoints,
+        tx.status || '-',
+      ].map(escapeCsv).join(',');
+    });
+    const csv = '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows].join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const slug = (partner?.name || 'partner').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    a.href = url;
+    a.download = `rekap-setoran-${slug}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    feedback.toast.success(`Berhasil mengekspor ${filteredTxs.length} transaksi ke CSV.`);
+  };
 
   useEffect(() => {
     if (!resolvedPartnerId) return;
@@ -452,7 +527,7 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
           </div>
 
           <h3 className="font-display font-black text-2xl text-stone-900 mb-1">
-            🎉 Selamat, Setoran Diterima!
+            Selamat, Setoran Diterima!
           </h3>
           <p className="text-[11px] font-bold text-emerald-600 uppercase tracking-widest mb-5">
             {approveSuccessInfo.partnerName}
@@ -501,24 +576,47 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
         <div className="flex items-center justify-between mb-6 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 flex items-center justify-center shrink-0">
-              <img src="/logo_NeuroCycle.png" alt="NeuroCycle Logo" className="w-full h-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.18)]" />
+              <img src="/logo_NeuroCycle.webp" alt="NeuroCycle Logo" className="w-full h-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.18)]" />
             </div>
             <div>
             <h3 className="font-display font-black text-2xl text-stone-900">Dashboard Partner</h3>
               <p className="text-stone-400 text-xs mt-1">Status Operasional & Riwayat Transaksi</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 bg-stone-50 rounded-xl text-stone-400 hover:text-stone-600">Tutup</button>
+          <button
+            onClick={onClose}
+            aria-label="Tutup Dashboard Partner"
+            className="w-9 h-9 bg-stone-100 hover:bg-stone-200 rounded-xl text-stone-500 hover:text-stone-800 flex items-center justify-center transition-colors cursor-pointer"
+          >
+            <X size={18} />
+          </button>
         </div>
 
         {!partner ? (
-          <div className="flex-1 flex items-center justify-center py-20 shrink-0">
-            <div className="text-center max-w-sm">
-              <Loader2 className="animate-spin text-emerald-600 mx-auto mb-4" size={40} />
-              <p className="text-stone-500 font-bold text-sm leading-relaxed">
-                Belum ada data partner terdaftar untuk akun ini. Jika sudah mendaftar, mohon tunggu verifikasi admin.
-              </p>
+          <div className="flex-1 overflow-y-auto space-y-4 py-2">
+            <div className="p-6 border border-stone-100 rounded-3xl bg-stone-50/70 space-y-3">
+              <div className="h-5 w-48 skeleton-shimmer" />
+              <div className="flex gap-2">
+                <div className="h-6 w-24 skeleton-shimmer rounded-full" />
+                <div className="h-6 w-36 skeleton-shimmer rounded-full" />
+              </div>
             </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="p-4 rounded-2xl border border-stone-100 space-y-2">
+                  <div className="h-3 w-16 skeleton-shimmer" />
+                  <div className="h-6 w-12 skeleton-shimmer" />
+                </div>
+              ))}
+            </div>
+            <div className="space-y-3 pt-2">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-16 w-full skeleton-shimmer" />
+              ))}
+            </div>
+            <p className="text-center text-xs text-stone-400 font-medium pt-2">
+              Memuat data partner... Jika baru mendaftar, mohon tunggu verifikasi admin.
+            </p>
           </div>
         ) : (
           <div className="flex-1 overflow-y-auto pr-1 space-y-6">
@@ -530,12 +628,13 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
                   <AlertTriangle size={24} strokeWidth={2.5} />
                 </div>
                 <div className="flex-1 relative z-10">
-                  <h4 className="font-black text-red-800 text-base mb-1">🚨 Akun Partner DISUSPEND</h4>
+                  <h4 className="font-black text-red-800 text-base mb-1">Akun Partner Disuspend</h4>
                   <p className="text-red-700 text-sm leading-relaxed mb-3">
                     Status operasional Anda telah dihentikan sementara oleh admin. Anda tidak dapat menerima setoran sampah dari user sampai status diaktifkan kembali.
                   </p>
-                  <p className="text-xs text-red-600 font-medium">
-                    📞 Hubungi admin untuk informasi lebih lanjut atau untuk mengajukan banding.
+                  <p className="text-xs text-red-600 font-medium flex items-center gap-1.5">
+                    <Phone size={13} className="shrink-0" />
+                    <span>Hubungi admin untuk informasi lebih lanjut atau untuk mengajukan banding.</span>
                   </p>
                 </div>
                 <button
@@ -554,12 +653,12 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
                   <X size={24} strokeWidth={2.5} />
                 </div>
                 <div className="flex-1 relative z-10">
-                  <h4 className="font-black text-orange-800 text-base mb-1">❌ Pendaftaran Partner Ditolak</h4>
+                  <h4 className="font-black text-orange-800 text-base mb-1">Pendaftaran Partner Ditolak</h4>
                   <p className="text-orange-700 text-sm leading-relaxed mb-3">
                     Aplikasi pendaftaran Anda sebagai partner bank sampah telah ditolak oleh admin. 
                   </p>
                   <p className="text-xs text-orange-600 font-medium">
-                    📧 Silakan hubungi admin untuk mengetahui alasan penolakan dan kemungkinan mendaftar ulang.
+                    Silakan hubungi admin untuk mengetahui alasan penolakan dan kemungkinan mendaftar ulang.
                   </p>
                 </div>
                 <button
@@ -578,7 +677,7 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
                   <Clock size={24} strokeWidth={2.5} />
                 </div>
                 <div className="flex-1 relative z-10">
-                  <h4 className="font-black text-amber-800 text-base mb-1">⏳ Menunggu Verifikasi Admin</h4>
+                  <h4 className="font-black text-amber-800 text-base mb-1">Menunggu Verifikasi Admin</h4>
                   <p className="text-amber-700 text-sm leading-relaxed">
                     Aplikasi partner Anda sedang diproses oleh admin. Anda akan menerima notifikasi ketika status berubah. Terimakasih atas kesabaran Anda!
                   </p>
@@ -603,14 +702,15 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
                     partner.status === 'rejected' ? 'bg-orange-100 text-orange-700 border-orange-200 shadow-orange-100/50' :
                     'bg-amber-100 text-amber-700 border-amber-200 shadow-amber-100/50'
                   }`}>
-                    Status: {partner.status === 'approved' ? '✅ Aktif' : 
-                             partner.status === 'suspended' ? '🔴 Disuspend' : 
-                             partner.status === 'rejected' ? '❌ Ditolak' : 
-                             '⏳ Menunggu'}
+                    Status: {partner.status === 'approved' ? 'Aktif' : 
+                             partner.status === 'suspended' ? 'Disuspend' : 
+                             partner.status === 'rejected' ? 'Ditolak' : 
+                             'Menunggu'}
                   </span>
                   {partner.institutionId && (
-                    <span className="text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-200">
-                      🏫 Unit Naungan: {institutionName || 'Institusi'}
+                    <span className="inline-flex items-center gap-1.5 text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-200">
+                      <Building2 size={12} />
+                      <span>Unit Naungan: {institutionName || 'Institusi'}</span>
                     </span>
                   )}
                   {!partner.institutionId && partner.status === 'approved' && (
@@ -629,15 +729,48 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
               </div>
             </div>
 
+            {/* Operational Stats Cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="bg-white p-3.5 rounded-2xl border border-stone-200/80 shadow-2xs">
+                <div className="flex items-center justify-between text-stone-400 mb-1">
+                  <span className="text-[10px] font-black uppercase tracking-wider">Setoran</span>
+                  <CheckCircle2 size={14} className="text-emerald-500" />
+                </div>
+                <p className="text-xl font-display font-black text-stone-900">{partnerStats.totalCount}</p>
+              </div>
+              <div className="bg-white p-3.5 rounded-2xl border border-stone-200/80 shadow-2xs">
+                <div className="flex items-center justify-between text-stone-400 mb-1">
+                  <span className="text-[10px] font-black uppercase tracking-wider">Berat Sah</span>
+                  <Scale size={14} className="text-teal-500" />
+                </div>
+                <p className="text-xl font-display font-black text-emerald-700">{partnerStats.totalWeightKg} <span className="text-xs font-bold">kg</span></p>
+              </div>
+              <div className="bg-white p-3.5 rounded-2xl border border-stone-200/80 shadow-2xs">
+                <div className="flex items-center justify-between text-stone-400 mb-1">
+                  <span className="text-[10px] font-black uppercase tracking-wider">Poin Keluar</span>
+                  <Coins size={14} className="text-amber-500" />
+                </div>
+                <p className="text-xl font-display font-black text-amber-600">{partnerStats.totalPoints.toLocaleString()}</p>
+              </div>
+              <div className="bg-white p-3.5 rounded-2xl border border-stone-200/80 shadow-2xs">
+                <div className="flex items-center justify-between text-stone-400 mb-1">
+                  <span className="text-[10px] font-black uppercase tracking-wider">Perlu Aksi</span>
+                  <Clock size={14} className="text-rose-500" />
+                </div>
+                <p className="text-xl font-display font-black text-stone-900">{partnerStats.pendingCount}</p>
+              </div>
+            </div>
+
             {partner?.status === 'approved' && (
-              <div className="mt-4">
-                <button
+              <div className="mt-2">
+                <motion.button
+                  whileTap={{ scale: 0.98 }}
                   onClick={() => setShowAddTx(true)}
-                  className="w-full py-4 bg-emerald-600 text-white rounded-2xl font-bold hover:bg-emerald-700 transition-all active:scale-95 shadow-lg shadow-emerald-200/50 flex items-center justify-center gap-2"
+                  className="w-full py-4 bg-emerald-600 text-white rounded-2xl font-bold hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-200/50 flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Plus size={20} />
-                  Tambah Setoran
-                </button>
+                  Tambah Setoran (Scan QR)
+                </motion.button>
               </div>
             )}
 
@@ -669,12 +802,72 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
 
             {/* Transactions History */}
             <div>
-              <h4 className="font-display font-black text-sm text-stone-400 uppercase tracking-widest mb-4">Riwayat Setoran Masuk</h4>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                <h4 className="font-display font-black text-sm text-stone-500 uppercase tracking-widest">
+                  Riwayat Setoran Masuk ({filteredTxs.length})
+                </h4>
+                <button
+                  type="button"
+                  onClick={exportPartnerCsv}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold transition-colors cursor-pointer self-start sm:self-auto"
+                >
+                  <Download size={14} />
+                  <span>Ekspor CSV</span>
+                </button>
+              </div>
+
+              {/* Search & Status Filter */}
+              <div className="space-y-2.5 mb-4">
+                <div className="relative">
+                  <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
+                  <input
+                    type="text"
+                    value={txSearch}
+                    onChange={(e) => setTxSearch(e.target.value)}
+                    placeholder="Cari nama nasabah, token QR, atau kategori..."
+                    className="w-full pl-9 pr-9 py-2.5 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-800 placeholder:text-stone-400 focus-eco"
+                  />
+                  {txSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setTxSearch('')}
+                      aria-label="Hapus pencarian"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 cursor-pointer"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+                <div className="flex gap-1.5 overflow-x-auto hide-scrollbar pb-0.5">
+                  {[
+                    { id: 'all', label: 'Semua' },
+                    { id: 'approved', label: 'Disetujui' },
+                    { id: 'pending', label: 'Menunggu' },
+                    { id: 'flagged', label: 'Flagged' },
+                    { id: 'rejected', label: 'Ditolak' },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setTxStatusFilter(f.id as any)}
+                      className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider whitespace-nowrap transition-colors cursor-pointer ${
+                        txStatusFilter === f.id
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               
               {/* Combine online and offline lists for preview */}
-              {txs.length === 0 && offlineTxsList.length === 0 ? (
+              {filteredTxs.length === 0 && offlineTxsList.length === 0 ? (
                 <div className="p-10 bg-stone-50 border border-stone-100 rounded-3xl text-center italic text-sm text-stone-400">
-                  Belum ada transaksi setoran yang masuk.
+                  {txs.length === 0
+                    ? 'Belum ada transaksi setoran yang masuk.'
+                    : 'Tidak ada transaksi yang cocok dengan filter pencarian.'}
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -703,8 +896,8 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
                   })}
 
 {/* Online transactions */}
-                   {txs.map(tx => {
-                     const isFlagged = tx.status === 'flagged' || tx.status === 'flagged_offline';
+                   {filteredTxs.map(tx => {
+                     const isFlagged = tx.status === 'flagged' || tx.status === 'flagged_offline' || tx.status === 'flagged_for_review';
                      const isApproved = tx.status === 'approved';
                      const isRejected = tx.status === 'rejected';
                      const canConfirm = tx.status === 'pending' || isFlagged;
@@ -754,9 +947,10 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
                             <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border mt-1 ${
                               isApproved ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
                               isFlagged ? 'bg-red-50 text-red-700 border-red-100' :
-                              'bg-stone-50 text-stone-600 border-stone-100'
+                              isRejected ? 'bg-rose-50 text-rose-600 border-rose-100' :
+                              'bg-amber-50 text-amber-700 border-amber-100'
                             }`}>
-                              {isApproved ? 'approved' : isFlagged ? 'flagged' : tx.status}
+                              {isApproved ? 'Disetujui' : isFlagged ? 'Flagged' : isRejected ? 'Ditolak' : 'Menunggu'}
                             </span>
                           </div>
                         </div>

@@ -74,10 +74,15 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   const [rewardConfig, setRewardConfig] = useState<LeaderboardRewardConfig>(DEFAULT_REWARDS);
   const [loading, setLoading] = useState(true);
 
-  // Musim Mingguan Saat Ini
-  const currentSeasonId = useMemo(() => getSeasonId(), []);
-  const currentSeasonLabel = useMemo(() => getSeasonLabel(), []);
-  const weekBounds = useMemo(() => getCurrentWeekBounds(), []);
+  // Musim Mingguan Saat Ini (refresh tiap menit agar reset Senin 00:00 WIB ikut berjalan)
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNowTick(Date.now()), 60000);
+    return () => clearInterval(tick);
+  }, []);
+  const currentSeasonId = useMemo(() => getSeasonId(new Date(nowTick)), [nowTick]);
+  const currentSeasonLabel = useMemo(() => getSeasonLabel(new Date(nowTick)), [nowTick]);
+  const weekBounds = useMemo(() => getCurrentWeekBounds(new Date(nowTick)), [nowTick]);
 
   // Timer Countdown Reset Otomatis Mingguan
   useEffect(() => {
@@ -168,8 +173,10 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         const isDone = Boolean(p.completed || p.quizScore !== undefined || p.claimed);
         if (!isDone) return false;
         if (timeframe === 'weekly') {
-          const dt = parseDateSafe(p.updatedAt || p.completedAt || p.date || p.createdAt);
-          return dt ? (dt.getTime() >= monday.getTime() && dt.getTime() <= sunday.getTime()) : true;
+          const dt = parseDateSafe(
+            p.completedAt || p.updatedAt || p.claimedAt || p.date || p.createdAt || p.startedAt
+          );
+          return dt ? (dt.getTime() >= monday.getTime() && dt.getTime() <= sunday.getTime()) : false;
         }
         return true;
       });
@@ -899,7 +906,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               <h5 className="font-bold text-xs text-stone-900 truncate">
                 {currentUserRank
                   ? isTop3
-                    ? `🎉 Anda di Top 3 (${currentUserRank === 1 ? 'Juara 1 Emas' : currentUserRank === 2 ? 'Juara 2 Perak' : 'Juara 3 Perunggu'})!`
+                    ? `Anda di Top 3 (${currentUserRank === 1 ? 'Juara 1 Emas' : currentUserRank === 2 ? 'Juara 2 Perak' : 'Juara 3 Perunggu'})!`
                     : `Peringkat #${currentUserRank} dari ${leaderboardData.length} Pemilah`
                   : 'Belum tercatat aktivitas di periode ini'}
               </h5>

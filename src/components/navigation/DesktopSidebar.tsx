@@ -66,19 +66,20 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           onClick={() => onNavigate('main')}
           className="flex items-center gap-3 cursor-pointer group"
         >
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-600 flex items-center justify-center p-2 shadow-md shadow-emerald-500/25 group-hover:scale-105 transition-transform shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-[#fafaf9] border border-stone-200/80 flex items-center justify-center p-1.5 shadow-xs group-hover:scale-105 transition-transform shrink-0">
             <img
-              src="/logo_NeuroCycle.png"
+              src="/logo_NeuroCycle.webp"
               alt="NeuroCycle"
-              className="w-full h-full object-contain drop-shadow-md"
+              className="w-full h-full object-contain"
             />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="text-lg font-display font-black text-stone-900 tracking-tight leading-none group-hover:text-emerald-700 transition-colors">
-                NeuroCycle
+              <h1 className="text-lg font-display font-black tracking-tight leading-none">
+                <span className="text-[#333333]">Neuro</span>
+                <span className="text-[#10b981]">Cycle</span>
               </h1>
-              <span className="text-[10px] font-black uppercase text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded-full border border-emerald-300">
+              <span className="text-[10px] font-black uppercase text-teal-800 bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-200">
                 Portal
               </span>
             </div>

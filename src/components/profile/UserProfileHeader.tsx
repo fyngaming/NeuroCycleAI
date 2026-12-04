@@ -19,6 +19,7 @@ import {
 import { ProfileAvatarFrame } from './ProfileAvatarFrame';
 import { ProfileEditModal } from './ProfileEditModal';
 import { isBadgeActive } from './badgeExpiryUtils';
+import { feedback } from '../ui/FeedbackProvider';
 import type { UserData, UserBadge } from '../../types';
 
 interface UserProfileHeaderProps {
@@ -57,7 +58,9 @@ export const UserProfileHeader: React.FC<UserProfileHeaderProps> = ({
 
   const copyEmailToClipboard = () => {
     if (userData.email) {
-      navigator.clipboard.writeText(userData.email);
+      navigator.clipboard.writeText(userData.email).then(() => {
+        feedback.toast.success('Email disalin ke clipboard.');
+      }).catch(() => {});
       setCopiedEmail(true);
       setTimeout(() => setCopiedEmail(false), 2000);
     }
@@ -65,9 +68,9 @@ export const UserProfileHeader: React.FC<UserProfileHeaderProps> = ({
 
   return (
     <>
-      <div className={`bg-gradient-to-br from-white via-stone-50 to-emerald-50/40 border-2 border-emerald-100/90 rounded-4xl ${
+      <div className={`bg-linear-to-br from-white via-[#fafaf9] to-[#ECF8F3]/60 border border-emerald-200/70 rounded-4xl ${
         isDesktop ? 'p-6 sm:p-8 mb-8' : 'p-5 mb-6'
-      } shadow-sm relative overflow-hidden`}>
+      } shadow-xs relative overflow-hidden`}>
         {/* Ambient Decorative Blurs */}
         <div className="absolute top-0 right-0 w-80 h-80 bg-emerald-300/15 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-10 -left-10 w-64 h-64 bg-amber-200/15 rounded-full blur-3xl pointer-events-none" />
@@ -104,8 +107,8 @@ export const UserProfileHeader: React.FC<UserProfileHeaderProps> = ({
                   <h2 className="text-2xl sm:text-3xl font-display font-black text-stone-900 leading-tight">
                     {displayName}
                   </h2>
-                  <span className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xs font-black shadow-xs" title="Terverifikasi">
-                    ✓
+                  <span className="w-5 h-5 rounded-full bg-[#10b981] text-white flex items-center justify-center shadow-xs" title="Terverifikasi">
+                    <Check size={11} strokeWidth={3} />
                   </span>
                 </div>
 
@@ -159,9 +162,9 @@ export const UserProfileHeader: React.FC<UserProfileHeaderProps> = ({
               <button
                 type="button"
                 onClick={onShowQR}
-                className="flex-1 md:flex-initial flex items-center justify-center gap-2 py-3 px-5 bg-stone-900 hover:bg-stone-800 text-white rounded-2xl font-black text-xs uppercase tracking-wider transition-all shadow-md active:scale-95 cursor-pointer"
+                className="flex-1 md:flex-initial flex items-center justify-center gap-2 py-3 px-5 bg-linear-to-r from-[#10b981] to-[#0d9488] hover:brightness-105 text-white rounded-2xl font-black text-xs uppercase tracking-wider transition-all shadow-sm shadow-emerald-600/15 active:scale-95 cursor-pointer"
               >
-                <QrCode size={16} className="text-emerald-400" />
+                <QrCode size={16} className="text-white" />
                 <span>My QR Code</span>
               </button>
 
@@ -219,8 +222,8 @@ export const UserProfileHeader: React.FC<UserProfileHeaderProps> = ({
                 <h2 className="text-xl font-display font-black text-stone-900 leading-tight">
                   {displayName}
                 </h2>
-                <span className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px] font-black shadow-xs shrink-0" title="Terverifikasi">
-                  ✓
+                <span className="w-4 h-4 rounded-full bg-[#10b981] text-white flex items-center justify-center shadow-xs shrink-0" title="Terverifikasi">
+                  <Check size={9} strokeWidth={3} />
                 </span>
               </div>
 

@@ -93,9 +93,9 @@ export const ActiveAchievementsCard: React.FC<ActiveAchievementsCardProps> = ({
   }
 
   const categoryLabels = {
-    scanner: '📸 Scanner Sampah AI',
-    collector: '♻️ Pengumpul Sampah',
-    quiz: '🧠 Si Paling Quiz'
+    scanner: 'Scanner Sampah AI',
+    collector: 'Pengumpul Sampah',
+    quiz: 'Si Paling Quiz'
   };
 
   return (

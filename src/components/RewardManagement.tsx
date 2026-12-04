@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { db } from '../lib/firebase';
 import { feedback } from './ui/FeedbackProvider';
-import { 
+import {
   collection, 
   onSnapshot, 
   doc, 
@@ -20,8 +20,15 @@ import {
   Save, 
   X, 
   Check, 
-  AlertTriangle 
+  AlertTriangle,
+  Link2,
+  Upload,
+  Loader2,
 } from 'lucide-react';
+import { UMKM_CATEGORIES, resolveUmkmCategory } from '../lib/umkmCategories';
+import { uploadImageFile } from '../lib/imageUpload';
+import { normalizePhotoUrl } from '../lib/photoUrl';
+import { UmkmThumbnail } from './umkm/UmkmThumbnail';
 
 interface Reward {
   id: string;
@@ -30,6 +37,10 @@ interface Reward {
   points: number;
   imageUrl?: string;
   isActive: boolean;
+  rewardType?: string;
+  voucherType?: string;
+  umkmCategory?: string;
+  umkmCategoryLabel?: string;
 }
 
 export default function RewardManagement() {
@@ -44,6 +55,12 @@ export default function RewardManagement() {
   const [points, setPoints] = useState<number>(1000);
   const [imageUrl, setImageUrl] = useState('');
   const [isActive, setIsActive] = useState(true);
+  const [umkmCategoryId, setUmkmCategoryId] = useState(UMKM_CATEGORIES[0].id);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+
+  const isUmkmCategory = category === 'Voucher UMKM';
+  const selectedUmkmCategory = resolveUmkmCategory(umkmCategoryId);
 
   // Load rewards in real-time
   useEffect(() => {
@@ -76,6 +93,7 @@ export default function RewardManagement() {
     setPoints(1000);
     setImageUrl('');
     setIsActive(true);
+    setUmkmCategoryId(UMKM_CATEGORIES[0].id);
   };
 
   const handleEdit = (reward: Reward) => {
@@ -85,8 +103,35 @@ export default function RewardManagement() {
     setPoints(reward.points);
     setImageUrl(reward.imageUrl || '');
     setIsActive(reward.isActive);
+    setUmkmCategoryId(resolveUmkmCategory(reward.umkmCategory || reward.umkmCategoryLabel).id);
     // Scroll to form smoothly
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      feedback.toast.warning('File thumbnail harus berupa gambar.');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      feedback.toast.warning('Ukuran gambar maksimal 8 MB.');
+      return;
+    }
+    setUploadingImage(true);
+    try {
+      const url = await uploadImageFile(file);
+      if (!url) throw new Error('Gagal memproses gambar');
+      setImageUrl(url);
+      feedback.toast.success('Thumbnail berhasil diunggah.');
+    } catch (err: any) {
+      console.error('Gagal upload thumbnail reward:', err);
+      feedback.toast.error('Gagal mengunggah thumbnail: ' + (err?.message || 'Coba lagi'));
+    } finally {
+      setUploadingImage(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -100,13 +145,21 @@ export default function RewardManagement() {
       return;
     }
 
-    const rewardData = {
+    const isUmkm = category.trim() === 'Voucher UMKM';
+    const rewardData: Record<string, any> = {
       title: title.trim(),
       category: category.trim(),
       points: Number(points),
       imageUrl: imageUrl.trim() || '',
-      isActive: isActive
+      isActive: isActive,
+      rewardType: isUmkm ? 'umkm' : 'general',
+      voucherType: isUmkm ? 'umkm' : 'general',
     };
+
+    if (isUmkm) {
+      rewardData.umkmCategory = selectedUmkmCategory.id;
+      rewardData.umkmCategoryLabel = selectedUmkmCategory.label;
+    }
 
     try {
       if (editingId) {
@@ -179,14 +232,31 @@ export default function RewardManagement() {
                 onChange={(e) => setCategory(e.target.value)}
                 className="w-full px-5 py-4 bg-stone-50 border border-stone-200 rounded-2xl font-bold text-stone-800 outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
               >
-                <option value="E-Wallet">📱 E-Wallet</option>
-                <option value="Donasi">🌳 Donasi / Lingkungan</option>
-                <option value="Merchandise">👕 Merchandise</option>
-                <option value="Voucher">🎟️ Voucher Belanja / Hiburan</option>
-                <option value="Energi">⚡ Energi / Token Listrik</option>
-                <option value="Telekomunikasi">📞 Pulsa / Paket Data</option>
+                <option value="E-Wallet">E-Wallet</option>
+                <option value="Donasi">Donasi / Lingkungan</option>
+                <option value="Merchandise">Merchandise</option>
+                <option value="Voucher">Voucher Belanja / Hiburan</option>
+                <option value="Voucher UMKM">Voucher UMKM (Mitra Lokal)</option>
+                <option value="Energi">Energi / Token Listrik</option>
+                <option value="Telekomunikasi">Pulsa / Paket Data</option>
               </select>
             </div>
+
+            {isUmkmCategory && (
+              <div>
+                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-2">Jenis Usaha UMKM</label>
+                <select
+                  value={umkmCategoryId}
+                  onChange={(e) => setUmkmCategoryId(e.target.value)}
+                  className="w-full px-5 py-4 bg-stone-50 border border-stone-200 rounded-2xl font-bold text-stone-800 outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
+                >
+                  {UMKM_CATEGORIES.map((c) => (
+                    <option key={c.id} value={c.id}>{c.label}</option>
+                  ))}
+                </select>
+                <p className="text-[10px] text-stone-400 mt-2">Dipakai untuk logo otomatis saat thumbnail dikosongkan.</p>
+              </div>
+            )}
 
             <div>
               <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-2">Poin yang Dibutuhkan (NeuroPoints)</label>
@@ -203,18 +273,70 @@ export default function RewardManagement() {
             </div>
 
             <div className="md:col-span-2">
-              <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-2">URL Gambar Logo (Opsional)</label>
-              <div className="relative">
-                <input
-                  type="url"
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="https://example.com/logo.png"
-                  className="w-full pl-12 pr-5 py-4 bg-stone-50 border border-stone-200 rounded-2xl font-bold text-stone-800 outline-none focus:ring-2 focus:ring-emerald-500 transition-all placeholder:text-stone-300"
-                />
-                <ImageIcon size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-stone-400" />
+              <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-2">Thumbnail / Logo (Opsional)</label>
+              <div className="flex flex-col sm:flex-row gap-4">
+                <div className="w-24 h-24 shrink-0 rounded-2xl overflow-hidden border border-stone-100 bg-stone-50 flex items-center justify-center">
+                  {isUmkmCategory ? (
+                    <UmkmThumbnail
+                      imageUrl={imageUrl}
+                      category={umkmCategoryId}
+                      title={title}
+                      className="w-full h-full"
+                      iconSize={28}
+                      roundedClassName="rounded-2xl"
+                    />
+                  ) : imageUrl ? (
+                    <img
+                      src={normalizePhotoUrl(imageUrl)}
+                      alt={title || 'Thumbnail'}
+                      className="w-full h-full object-cover"
+                      onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }}
+                    />
+                  ) : (
+                    <Gift size={28} className="text-emerald-500" />
+                  )}
+                </div>
+                <div className="flex-1 min-w-0 space-y-2">
+                  <div className="relative">
+                    <input
+                      type="url"
+                      value={imageUrl}
+                      onChange={(e) => setImageUrl(e.target.value)}
+                      placeholder="https://example.com/gambar.png"
+                      className="w-full pl-12 pr-5 py-4 bg-stone-50 border border-stone-200 rounded-2xl font-bold text-stone-800 outline-none focus:ring-2 focus:ring-emerald-500 transition-all placeholder:text-stone-300"
+                    />
+                    <Link2 size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-stone-400" />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => imageInputRef.current?.click()}
+                      disabled={uploadingImage}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-stone-200 hover:border-emerald-300 text-stone-700 rounded-xl text-xs font-bold transition-colors disabled:opacity-50"
+                    >
+                      {uploadingImage ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+                      {uploadingImage ? 'Mengunggah...' : 'Unggah Gambar'}
+                    </button>
+                    {imageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setImageUrl('')}
+                        className="inline-flex items-center gap-1.5 px-3 py-2.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-xl text-xs font-bold transition-colors"
+                      >
+                        <Trash2 size={13} /> Hapus
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={handleImageFile}
+                  />
+                  <p className="text-[10px] text-stone-400">Bisa tempel link atau unggah gambar. Jika kosong, {isUmkmCategory ? 'logo kategori UMKM otomatis muncul' : 'ikon hadiah default dipakai'}.</p>
+                </div>
               </div>
-              <p className="text-[10px] text-stone-400 mt-2">Gunakan URL gambar dari web (contoh: Unsplash, Imgur, atau link logo merchant) untuk menghindari penyimpanan berbayar Firebase Storage.</p>
             </div>
 
             <div className="flex items-center gap-3">
@@ -295,9 +417,18 @@ export default function RewardManagement() {
               >
                 {/* Reward Image/Icon */}
                 <div className="w-16 h-16 rounded-2xl overflow-hidden bg-stone-50 flex items-center justify-center shrink-0 border border-stone-100 relative group-hover:scale-105 transition-transform">
-                  {reward.imageUrl ? (
+                  {reward.rewardType === 'umkm' || reward.category === 'Voucher UMKM' ? (
+                    <UmkmThumbnail
+                      imageUrl={reward.imageUrl}
+                      category={reward.umkmCategory || reward.umkmCategoryLabel}
+                      title={reward.title}
+                      className="w-full h-full"
+                      iconSize={24}
+                      roundedClassName="rounded-2xl"
+                    />
+                  ) : reward.imageUrl ? (
                     <img 
-                      src={reward.imageUrl} 
+                      src={normalizePhotoUrl(reward.imageUrl)} 
                       alt={reward.title}
                       className="w-full h-full object-cover"
                       onError={(e) => {
@@ -312,10 +443,15 @@ export default function RewardManagement() {
 
                 {/* Details */}
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-0.5">
+                  <div className="flex items-center gap-2 mb-0.5 flex-wrap">
                     <span className="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 bg-stone-100 rounded-md text-stone-500">
                       {reward.category}
                     </span>
+                    {reward.umkmCategoryLabel && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 bg-amber-50 text-amber-700 rounded-md">
+                        {reward.umkmCategoryLabel}
+                      </span>
+                    )}
                     {!reward.isActive && (
                       <span className="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 bg-red-50 text-red-500 rounded-md">
                         Non-aktif

@@ -124,7 +124,7 @@ export const LeaderboardRewardSettings: React.FC = () => {
         <div className="p-5 rounded-2xl border border-stone-200 bg-stone-50/60 space-y-4">
           <div className="flex items-center gap-2 text-stone-800 font-black text-sm">
             <Camera size={16} className="text-emerald-600" />
-            <span>📸 Scanner Sampah</span>
+            <span>Scanner Sampah</span>
           </div>
 
           <div className="space-y-3">
@@ -171,7 +171,7 @@ export const LeaderboardRewardSettings: React.FC = () => {
         <div className="p-5 rounded-2xl border border-stone-200 bg-stone-50/60 space-y-4">
           <div className="flex items-center gap-2 text-stone-800 font-black text-sm">
             <Recycle size={16} className="text-teal-600" />
-            <span>♻️ Pengumpul Sampah</span>
+            <span>Pengumpul Sampah</span>
           </div>
 
           <div className="space-y-3">

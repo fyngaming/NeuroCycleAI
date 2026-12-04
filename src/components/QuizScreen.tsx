@@ -211,7 +211,7 @@ export const QuizScreen: React.FC<QuizScreenProps> = ({
             {passed ? <Trophy size={40} className="text-white" /> : <RotateCcw size={40} className="text-white" />}
           </div>
           <h2 className="text-3xl font-display font-black text-stone-900 mb-1">
-            {passed ? 'Luar Biasa! 🎉' : 'Terus Semangat! 💪'}
+            {passed ? 'Luar Biasa!' : 'Terus Semangat!'}
           </h2>
           <p className="text-sm text-stone-500 mb-4">{mission.title}</p>
 
@@ -233,7 +233,7 @@ export const QuizScreen: React.FC<QuizScreenProps> = ({
               +{earnedPoints.toLocaleString()} NP
             </p>
             <p className={`text-xs font-bold mt-0.5 ${passed ? 'text-emerald-500' : 'text-amber-500'}`}>
-              {passed ? 'Selamat! Reward penuh kamu dapatkan 🏆' : `${score} benar × ${pointsPerQuestion} NP per soal`}
+              {passed ? 'Selamat! Reward penuh kamu dapatkan' : `${score} benar × ${pointsPerQuestion} NP per soal`}
             </p>
           </div>
 

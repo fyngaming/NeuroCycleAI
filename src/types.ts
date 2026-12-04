@@ -56,6 +56,8 @@ export interface MissionProgress {
   pendingProofImage?: string;   // foto bukti menunggu review admin
   proofStatus?: 'pending_review' | 'approved' | 'rejected'; // status review terkini
   startedAt: string;
+  updatedAt?: string;           // waktu perubahan terakhir (untuk filter leaderboard mingguan)
+  completedAt?: string;         // waktu misi pertama kali selesai
   quizScore?: number;           // untuk tipe quiz
   quizAnswers?: Record<string, string>; // questionId -> selected answer
 }
@@ -127,6 +129,17 @@ export interface ClaimHistoryItem {
   status: 'Pending' | 'Success' | 'Rejected';
   userEmail?: string;
   userUid?: string;
+  isUmkmVoucher?: boolean;
+  voucherCode?: string;
+  rewardId?: string;
+  umkmName?: string;
+  umkmPhone?: string;
+  umkmInstagram?: string;
+  umkmAddress?: string;
+  umkmCategory?: string;
+  umkmCategoryLabel?: string;
+  imageUrl?: string;
+  notes?: string;
 }
 
 export interface UserBadge {

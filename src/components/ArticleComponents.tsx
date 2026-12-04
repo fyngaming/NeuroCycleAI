@@ -391,7 +391,9 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
               initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }}
               className="bg-white rounded-[40px] p-8 w-full max-w-sm shadow-2xl text-center"
             >
-              <div className="text-5xl mb-4">✅</div>
+              <div className="w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-4">
+                <CheckCircle size={32} />
+              </div>
               <h3 className="text-xl font-display font-bold text-stone-900 mb-2">
                 Artikel {missionProgress.current + 1}/{missionProgress.target} Selesai!
               </h3>

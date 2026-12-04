@@ -1,13 +1,23 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap');
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Space Grotesk", sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Plus Jakarta Sans", sans-serif;
+  --font-serif-accent: "Instrument Serif", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   --color-emerald-primary: #10b981;
+  --color-teal-depth: #0d9488;
+  --color-amber-spark: #f59e0b;
   --color-beige-soft: #fafaf9;
   --color-charcoal: #333333;
+
+  --color-linen-bg: #fafaf9;
+  --color-sage-mist: #ecf8f3;
+  --color-pine-soft: #0d9488;
+  --color-terracotta-soft: #f59e0b;
+  --color-sky-mist: #eaf4f6;
+  --color-ink-charcoal: #333333;
 }
 
 @utility focus-eco {
@@ -18,8 +28,50 @@
   @apply inline-flex items-center justify-center gap-2 rounded-2xl font-bold transition-all active:scale-95 cursor-pointer disabled:opacity-50 disabled:pointer-events-none;
 }
 
+@keyframes shimmer-sweep {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
 @utility skeleton-shimmer {
-  @apply bg-stone-200/75 animate-pulse rounded-2xl;
+  background: linear-gradient(90deg, #e7e5e4 25%, #f5f5f4 50%, #e7e5e4 75%);
+  background-size: 200% 100%;
+  animation: shimmer-sweep 1.6s ease-in-out infinite;
+  border-radius: 1rem;
+}
+
+@utility card-interactive {
+  @apply transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.99];
+}
+
+@keyframes marquee-scroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.marquee-mask {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+}
+
+.marquee-track {
+  display: flex;
+  flex-wrap: nowrap;
+  width: max-content;
+  will-change: transform;
+  animation: marquee-scroll 30s linear infinite;
+}
+
+.marquee-track:hover {
+  animation-play-state: paused;
 }
 
 @utility hide-scrollbar {
