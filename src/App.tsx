@@ -2508,42 +2508,48 @@ const WelcomeScreen = ({ onStart }: { onStart: () => void }) => {
     >
       {/* Top Soft Navigation Bar (padded right on desktop so it stays clear of ViewModeSwitcher) */}
       <header className="sticky top-0 z-20 bg-[#fafaf9]/90 backdrop-blur-md border-b border-stone-200/80">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-3.5 pr-44 sm:pr-48 lg:pr-52 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-white border border-stone-200/80 p-1.5 flex items-center justify-center shadow-xs shrink-0">
-              <img
-                src="/logo_NeuroCycle.webp"
-                alt="NeuroCycle"
-                className="w-full h-full object-contain"
-              />
+        {/* Mobile: ruang atas untuk tombol pengalih mode yang mengambang.
+            Desktop/tablet: ruang kanan agar tidak menabrak switcher. */}
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-14 pb-3.5 sm:py-3.5 sm:pr-44 lg:pr-52">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white border border-stone-200/80 p-1.5 flex items-center justify-center shadow-xs shrink-0">
+                <img
+                  src="/logo_NeuroCycle.webp"
+                  alt="NeuroCycle"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <div className="min-w-0">
+                <span className="font-display font-black text-sm sm:text-base tracking-tight block leading-none truncate">
+                  <span className="text-[#333333]">Neuro</span>
+                  <span className="text-[#10b981]">Cycle</span>
+                </span>
+                <span className="hidden sm:block text-[10px] font-semibold text-stone-500 tracking-wide mt-1">
+                  AI Waste Bank &amp; Circular Economy
+                </span>
+              </div>
             </div>
-            <div className="min-w-0">
-              <span className="font-display font-black text-base tracking-tight block leading-none">
-                <span className="text-[#333333]">Neuro</span>
-                <span className="text-[#10b981]">Cycle</span>
-              </span>
-              <span className="text-[10px] font-semibold text-stone-500 tracking-wide">
-                AI Waste Bank &amp; Circular Economy
-              </span>
-            </div>
-          </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={onStart}
-              className="text-xs font-semibold text-stone-500 hover:text-[#333333] px-3 py-2 rounded-full hover:bg-emerald-50/70 transition-colors cursor-pointer"
-            >
-              Lewati
-            </button>
-            <button
-              type="button"
-              onClick={onStart}
-              className="px-4 py-2 rounded-full bg-linear-to-r from-[#10b981] to-[#0d9488] hover:brightness-105 text-white text-xs font-semibold shadow-xs transition-all active:scale-95 cursor-pointer inline-flex items-center gap-1.5"
-            >
-              <span>Masuk App</span>
-              <ChevronRight size={14} />
-            </button>
+            <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={onStart}
+                className="hidden sm:inline-flex text-xs font-semibold text-stone-500 hover:text-[#333333] px-3 py-2 rounded-full hover:bg-emerald-50/70 transition-colors cursor-pointer"
+              >
+                Lewati
+              </button>
+              <button
+                type="button"
+                onClick={onStart}
+                aria-label="Masuk ke aplikasi"
+                className="px-3.5 sm:px-4 py-2 rounded-full bg-linear-to-r from-[#10b981] to-[#0d9488] hover:brightness-105 text-white text-xs font-semibold shadow-xs transition-all active:scale-95 cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <span className="sm:hidden">Masuk</span>
+                <span className="hidden sm:inline">Masuk App</span>
+                <ChevronRight size={14} />
+              </button>
+            </div>
           </div>
         </div>
       </header>
