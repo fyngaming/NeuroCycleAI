@@ -73,3 +73,17 @@ export const uploadImageFile = async (file: File): Promise<string> => {
   const compressed = await compressImage(file);
   return await uploadToImgBB(compressed);
 };
+
+/**
+ * Simpan gambar langsung sebagai data URL (base64) di Firestore.
+ * Dipakai untuk data yang harus ikut terhapus saat dokumennya dihapus
+ * (mis. thumbnail UMKM), tanpa bergantung pada Firebase Storage / ImgBB.
+ */
+export const uploadImageToFirestore = async (
+  file: File,
+  maxW = 512,
+  quality = 0.7
+): Promise<string> => {
+  const compressed = await compressImage(file, maxW, quality);
+  return await blobToDataUrl(compressed);
+};

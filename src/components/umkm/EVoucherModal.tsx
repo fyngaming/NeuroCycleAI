@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
+import { QRCodeSVG } from 'qrcode.react';
 import {
   X,
   Copy,
@@ -12,6 +13,7 @@ import {
   ShieldCheck,
   CalendarDays,
   ArrowLeft,
+  Clock,
 } from 'lucide-react';
 import { feedback } from '../ui/FeedbackProvider';
 import { UmkmThumbnail } from './UmkmThumbnail';
@@ -22,6 +24,10 @@ export interface EVoucherData {
   title: string;
   points: number;
   date: string;
+  userName?: string;
+  status?: string;
+  usedAt?: string;
+  expiredAt?: string;
   umkmName?: string;
   umkmPhone?: string;
   umkmInstagram?: string;
@@ -43,6 +49,24 @@ export const EVoucherModal: React.FC<EVoucherModalProps> = ({ voucher, onClose }
 
   const waPhone = normalizeWaPhone(voucher.umkmPhone);
   const instagram = normalizeInstagram(voucher.umkmInstagram);
+  const isUsed = voucher.status === 'used';
+  // QR memuat kode voucher + nama pemilik agar UMKM bisa memverifikasi
+  // bahwa voucher benar milik user yang terdaftar pada riwayat klaim.
+  const qrValue = voucher.userName
+    ? `NCV:${voucher.code}|${encodeURIComponent(voucher.userName)}`
+    : `NCV:${voucher.code}`;
+  const expiredAt = voucher.expiredAt ? new Date(voucher.expiredAt) : null;
+  const isExpired = expiredAt ? new Date() > expiredAt : false;
+  const formatExpired = (d: Date) => d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+  const formatUsedAt = (iso?: string) => {
+    if (!iso) return '-';
+    const d = new Date(iso);
+    return isNaN(d.getTime())
+      ? '-'
+      : d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) +
+          ' ' +
+          d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  };
 
   const waMessage = encodeURIComponent(
     `Halo ${voucher.umkmName || 'Mitra UMKM'}! Saya ingin menukarkan E-Voucher NeuroCycle.\n\n` +
@@ -81,7 +105,49 @@ export const EVoucherModal: React.FC<EVoucherModalProps> = ({ voucher, onClose }
         className="w-full max-w-md my-auto rounded-[32px] overflow-hidden bg-white shadow-2xl relative"
         onClick={(e) => e.stopPropagation()}
       >
-        {cashierMode ? (
+        {isUsed ? (
+          <div className="p-6 relative">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup e-voucher"
+              className="absolute top-4 right-4 w-8 h-8 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-500 flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <X size={16} />
+            </button>
+            <div className="text-center py-6">
+              <div className="w-16 h-16 rounded-3xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-5">
+                <ShieldCheck size={30} />
+              </div>
+              <p className="text-[10px] font-black uppercase tracking-widest text-blue-700 mb-1">
+                Voucher Sudah Digunakan
+              </p>
+              <p className="font-mono font-black text-2xl text-stone-900 tracking-tight break-all">
+                {voucher.code}
+              </p>
+              <p className="text-sm font-bold text-stone-700 mt-3">{voucher.title}</p>
+              <p className="text-xs text-stone-500 mt-1">{voucher.umkmName}</p>
+            </div>
+            <div className="rounded-2xl bg-blue-50 border border-blue-200 px-4 py-3 text-center">
+              <p className="text-xs font-bold text-blue-800">
+                Voucher ini sudah ditukarkan dan tidak dapat digunakan lagi.
+              </p>
+              <p className="text-[11px] text-blue-700/80 mt-1">
+                Ditukarkan pada {formatUsedAt(voucher.usedAt)}.
+              </p>
+            </div>
+            <p className="text-[10px] text-stone-400 text-center mt-4 leading-relaxed">
+              Klaim voucher baru melalui katalog hadiah jika ingin menukar promo lagi.
+            </p>
+            <button
+              type="button"
+              onClick={onClose}
+              className="mt-4 w-full py-3.5 bg-stone-900 hover:bg-stone-800 text-white rounded-2xl text-sm font-bold transition-colors cursor-pointer"
+            >
+              Tutup
+            </button>
+          </div>
+        ) : cashierMode ? (
           <div className="p-6">
             <div className="flex items-center justify-between mb-4">
               <button
@@ -107,10 +173,19 @@ export const EVoucherModal: React.FC<EVoucherModalProps> = ({ voucher, onClose }
               </p>
               <p className="text-sm font-bold text-stone-700 mt-4">{voucher.title}</p>
               <p className="text-xs text-stone-500 mt-1">{voucher.umkmName}</p>
+              {voucher.userName && (
+                <p className="text-xs font-bold text-stone-700 mt-1.5">
+                  Pemilik: {voucher.userName}
+                </p>
+              )}
+              <div className="mt-5 inline-flex p-3 bg-white rounded-2xl border border-stone-200 shadow-sm">
+                <QRCodeSVG value={qrValue} size={168} level="M" includeMargin={false} />
+              </div>
+              <p className="text-[10px] text-stone-400 mt-2">Pindai QR ini di dashboard UMKM</p>
               <button
                 type="button"
                 onClick={handleCopy}
-                className="mt-6 inline-flex items-center gap-2 px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl text-xs font-bold transition-colors cursor-pointer"
+                className="mt-4 inline-flex items-center gap-2 px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl text-xs font-bold transition-colors cursor-pointer"
               >
                 <Copy size={14} /> Salin Kode
               </button>
@@ -163,8 +238,11 @@ export const EVoucherModal: React.FC<EVoucherModalProps> = ({ voucher, onClose }
                 )}
               </div>
 
-              {/* Kode voucher */}
+              {/* QR + Kode voucher */}
               <div className="relative rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/60 px-4 py-4 text-center">
+                <div className="inline-flex p-2.5 bg-white rounded-xl border border-amber-200 mb-3 shadow-sm">
+                  <QRCodeSVG value={qrValue} size={132} level="M" includeMargin={false} />
+                </div>
                 <p className="text-[9px] font-black uppercase tracking-widest text-amber-700/70 mb-1">
                   Kode Voucher Unik
                 </p>
@@ -191,6 +269,13 @@ export const EVoucherModal: React.FC<EVoucherModalProps> = ({ voucher, onClose }
                   {voucher.date}
                 </span>
               </div>
+
+              {expiredAt && (
+                <div className={`flex items-center justify-center gap-2 text-[11px] font-bold px-3 py-1.5 rounded-xl ${isExpired ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'}`}>
+                  <Clock size={13} />
+                  {isExpired ? 'Voucher sudah kadaluarsa' : `Berlaku sampai ${formatExpired(expiredAt)}`}
+                </div>
+              )}
 
               {voucher.notes && (
                 <p className="text-[11px] text-stone-500 bg-stone-50 border border-stone-100 rounded-xl px-3 py-2">

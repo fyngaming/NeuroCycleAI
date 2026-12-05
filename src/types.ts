@@ -132,6 +132,7 @@ export interface ClaimHistoryItem {
   isUmkmVoucher?: boolean;
   voucherCode?: string;
   rewardId?: string;
+  expiredAt?: string;
   umkmName?: string;
   umkmPhone?: string;
   umkmInstagram?: string;

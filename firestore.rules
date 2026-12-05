@@ -24,15 +24,37 @@ service cloud.firestore {
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'partner';
     }
     
-    function isOwner(userId: string) {
+    function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
     }
     
-    function isInstitutionAdmin(institutionId: string) {
+    function isInstitutionAdmin(institutionId) {
       return isAuthenticated() && 
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'institution_admin' &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.institutionId == institutionId;
+    }
+
+    function isUmkmOwner(umkmId) {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/umkm_partners/$(umkmId)) &&
+        get(/databases/$(database)/documents/umkm_partners/$(umkmId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isUmkmRewardOwner() {
+      return isAuthenticated() &&
+        resource.data.keys().hasAny(['umkmId']) &&
+        resource.data.umkmId != null &&
+        resource.data.umkmId != '' &&
+        isUmkmOwner(resource.data.umkmId);
+    }
+
+    function isUmkmRewardCreateOwner() {
+      return isAuthenticated() &&
+        request.resource.data.keys().hasAny(['umkmId']) &&
+        request.resource.data.umkmId != null &&
+        request.resource.data.umkmId != '' &&
+        isUmkmOwner(request.resource.data.umkmId);
     }
     
     function getInstitutionId() {
@@ -140,7 +162,47 @@ service cloud.firestore {
 
     match /rewards/{rewardId} {
       allow read: if isAuthenticated();
-      allow write: if isSuperAdmin() || isAdmin();
+      allow create: if isSuperAdmin() || isAdmin() || isUmkmRewardCreateOwner();
+      allow update: if isSuperAdmin() || isAdmin() || isUmkmRewardOwner();
+      allow delete: if isSuperAdmin() || isAdmin();
+    }
+
+    match /umkm_partners/{umkmId} {
+      allow read: if isAuthenticated() && (
+        isSuperAdmin() || isAdmin() ||
+        isUmkmOwner(umkmId) ||
+        resource.data.status == 'approved'
+      );
+      allow create: if isAuthenticated() && request.auth.uid == request.resource.data.ownerUid;
+      allow update: if isAuthenticated() && (
+        isSuperAdmin() || isAdmin() || isUmkmOwner(umkmId)
+      );
+      allow delete: if isSuperAdmin() || isAdmin();
+    }
+
+    match /umkm_credentials/{umkmId} {
+      allow read: if isSuperAdmin() || isAdmin();
+      allow create: if isAuthenticated() &&
+        request.resource.data.umkmId == umkmId &&
+        request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if isSuperAdmin() || isAdmin();
+    }
+
+    match /issued_vouchers/{voucherId} {
+      allow read: if isAuthenticated() && (
+        isSuperAdmin() || isAdmin() ||
+        resource.data.userUid == request.auth.uid ||
+        isUmkmOwner(resource.data.umkmId)
+      );
+      allow create: if isAuthenticated() && (
+        isSuperAdmin() || isAdmin() || request.resource.data.userUid == request.auth.uid
+      );
+      allow update: if isAuthenticated() && (
+        isSuperAdmin() || isAdmin() ||
+        isUmkmOwner(resource.data.umkmId) ||
+        resource.data.userUid == request.auth.uid
+      );
+      allow delete: if isSuperAdmin() || isAdmin();
     }
 
     match /{document=**} {

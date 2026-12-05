@@ -78,6 +78,7 @@ import { normalizePhotoUrl } from './lib/photoUrl';
 import {
   onAuthStateChanged,
   signInWithPopup,
+  signInWithEmailAndPassword,
   signOut,
   User as FirebaseUser,
 } from 'firebase/auth';
@@ -126,6 +127,7 @@ const PartnerOnboarding = lazy(() => import('./components/PartnerOnboarding'));
 const PartnerSelfSubmit = lazy(() => import('./components/PartnerSelfSubmit'));
 const InstitutionRegisterModal = lazy(() => import('./components/institution/InstitutionRegisterModal'));
 const UmkmRegisterModal = lazy(() => import('./components/UmkmRegisterModal'));
+const UmkmDashboard = lazy(() => import('./components/umkm/UmkmDashboard'));
 const PartnerDashboard = lazy(() => import('./components/PartnerDashboard'));
 const PartnerTransactionSubmit = lazy(() => import('./components/PartnerTransactionSubmit'));
 const UserDepositSubmit = lazy(() => import('./components/UserDepositSubmit'));
@@ -147,7 +149,7 @@ type AppState =
   | 'map' | 'about' | 'scan_options' | 'admin_dashboard' | 'super_admin_dashboard' | 'institution_admin_dashboard' | 'partner_dashboard'
   | 'waste_bank_list' | 'waste_bank_calculate' | 'waste_bank_verify'
   | 'daily_missions' | 'welcome'
-  | 'quiz' | 'leaderboard';
+  | 'quiz' | 'leaderboard' | 'umkm_dashboard';
 
 interface NotificationItem {
   id: string;
@@ -200,6 +202,7 @@ interface ClaimHistoryItem {
   isUmkmVoucher?: boolean;
   voucherCode?: string;
   rewardId?: string;
+  expiredAt?: string;
   umkmName?: string;
   umkmPhone?: string;
   umkmInstagram?: string;
@@ -995,7 +998,10 @@ const UserDashboard = ({
   onShowUserDeposit?: () => void;
   onOpenLeaderboard?: () => void;
   onOpenAchievements?: () => void;
-  onOpenEVoucher?: (claim: ClaimHistoryItem) => void;
+  onOpenEVoucher?: (
+    claim: ClaimHistoryItem,
+    meta?: { status: string; usedAt?: string }
+  ) => void;
   isDesktop?: boolean;
 }) => {
   const [activeTab, setActiveTab] = useState<'scan' | 'deposit' | 'claim' | 'transactions'>('scan');
@@ -1112,9 +1118,45 @@ const UserDashboard = ({
     return catMap.size;
   }, [userData.badges]);
 
+  // Sinkronisasi masa berlaku & status E-Voucher user (untuk menyembunyikan
+  // yang sudah kedaluwarsa dan memblokir voucher yang sudah digunakan).
+  const [issuedVoucherExpiry, setIssuedVoucherExpiry] = useState<Record<string, string>>({});
+  const [issuedVoucherStatus, setIssuedVoucherStatus] = useState<
+    Record<string, { status: string; usedAt?: string }>
+  >({});
+  useEffect(() => {
+    if (!userData.uid) return;
+    const q = query(collection(db, 'issued_vouchers'), where('userUid', '==', userData.uid));
+    const unsub = onSnapshot(q, (snap) => {
+      const map: Record<string, string> = {};
+      const statusMap: Record<string, { status: string; usedAt?: string }> = {};
+      snap.docs.forEach((d) => {
+        const data = d.data();
+        if (data.code && data.expiredAt) map[data.code] = data.expiredAt;
+        if (data.code) {
+          statusMap[data.code] = {
+            status: data.status || 'issued',
+            usedAt: data.usedAt,
+          };
+        }
+      });
+      setIssuedVoucherExpiry(map);
+      setIssuedVoucherStatus(statusMap);
+    });
+    return () => unsub();
+  }, [userData.uid]);
+
   // Sinkronisasi riwayat klaim hadiah profil
   const displayClaimHistory = useMemo(() => {
-    const rawClaims = [...(userData.claimHistory || [])];
+    const now = Date.now();
+    const rawClaims = [...(userData.claimHistory || [])].filter((c) => {
+      // Voucher UMKM yang sudah kedaluwarsa tidak lagi ditampilkan di menu user.
+      const expiry = c.expiredAt || (c.voucherCode ? issuedVoucherExpiry[c.voucherCode] : undefined);
+      if (c.isUmkmVoucher && expiry) {
+        return new Date(expiry).getTime() >= now;
+      }
+      return true;
+    });
     const categoryLabels: Record<string, string> = {
       scanner: 'Scanner Sampah AI',
       collector: 'Pengumpul Sampah',
@@ -1144,7 +1186,7 @@ const UserDashboard = ({
     });
 
     return rawClaims;
-  }, [userData.claimHistory, userData.badges, userData.email, userData.uid]);
+  }, [userData.claimHistory, userData.badges, userData.email, userData.uid, issuedVoucherExpiry]);
 
   useEffect(() => {
     if (!userData.uid) return;
@@ -1630,6 +1672,8 @@ const UserDashboard = ({
                     );
                     const claimCode = claim.voucherCode || `NC-${String(claim.id || '').slice(0, 8).toUpperCase()}`;
                     const isEvoucher = Boolean(claim.isUmkmVoucher);
+                    const voucherMeta = claim.voucherCode ? issuedVoucherStatus[claim.voucherCode] : undefined;
+                    const isVoucherUsed = isEvoucher && voucherMeta?.status === 'used';
 
                     return (
                       <div
@@ -1675,17 +1719,19 @@ const UserDashboard = ({
                                 {claim.status === 'Pending' ? '-' : ''}{claim.points.toLocaleString()} NP
                               </p>
                             )}
-                            <span className={`text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full mt-1 inline-block ${claim.status === 'Success' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' :
+                            <span className={`text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full mt-1 inline-block ${isVoucherUsed ? 'bg-blue-50 text-blue-600 border border-blue-200' : claim.status === 'Success' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' :
                               claim.status === 'Rejected' ? 'bg-red-50 text-red-500 border border-red-200' :
                                 'bg-amber-50 text-amber-600 border border-amber-200'
                               }`}>
-                              {isEvoucher && claim.status === 'Success'
-                                ? 'E-Voucher'
-                                : claim.status === 'Success'
-                                  ? 'Diterima'
-                                  : claim.status === 'Rejected'
-                                    ? 'Ditolak'
-                                    : 'Menunggu'}
+                              {isVoucherUsed
+                                ? 'Sudah Digunakan'
+                                : isEvoucher && claim.status === 'Success'
+                                  ? 'E-Voucher'
+                                  : claim.status === 'Success'
+                                    ? 'Diterima'
+                                    : claim.status === 'Rejected'
+                                      ? 'Ditolak'
+                                      : 'Menunggu'}
                             </span>
                           </div>
                         </div>
@@ -1699,10 +1745,19 @@ const UserDashboard = ({
                                 {claimCode}
                               </code>
                             </div>
-                            {isEvoucher && onOpenEVoucher ? (
+                            {isVoucherUsed ? (
                               <button
                                 type="button"
-                                onClick={() => onOpenEVoucher(claim)}
+                                onClick={() => feedback.toast.warning('Voucher ini sudah digunakan dan tidak bisa ditukar lagi ke UMKM.')}
+                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-blue-50 text-blue-500 text-[10px] font-black uppercase tracking-wider border border-blue-200 cursor-not-allowed shrink-0"
+                              >
+                                <Lock size={12} />
+                                <span>Sudah Digunakan</span>
+                              </button>
+                            ) : isEvoucher && onOpenEVoucher ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenEVoucher(claim, voucherMeta)}
                                 className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 text-[10px] font-black uppercase tracking-wider border border-amber-200 transition-colors cursor-pointer shrink-0"
                               >
                                 <ScanLine size={12} />
@@ -3858,7 +3913,7 @@ const LoginScreen = ({
             <div className="w-full flex items-center gap-3 my-5">
               <div className="flex-1 h-px bg-stone-200" />
               <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider text-center px-1">
-                atau login pengelola
+                atau masuk dengan akun
               </span>
               <div className="flex-1 h-px bg-stone-200" />
             </div>
@@ -3867,11 +3922,11 @@ const LoginScreen = ({
             <form onSubmit={handleSubmit} className="w-full space-y-3.5">
               <div>
                 <label className="text-xs font-bold text-stone-600 mb-1.5 block">
-                  Email atau Username Pengelola
+                  Email atau Username
                 </label>
                 <input
                   type="text"
-                  placeholder="Email Partner / Institusi / Admin"
+                  placeholder="Admin / Institusi / Partner / UMKM"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   className={inputClass}
@@ -3924,7 +3979,7 @@ const LoginScreen = ({
                     <span>Memverifikasi Akun...</span>
                   </>
                 ) : (
-                  <span>Masuk sebagai Pengelola</span>
+                    <span>Masuk</span>
                 )}
               </button>
 
@@ -4893,7 +4948,35 @@ export default function App() {
       console.warn('Check partner login error:', err);
     }
 
-    // 3. Cek Institution Admin
+    // 3. Cek UMKM — login pakai username atau email internal lewat Firebase Auth.
+    //    Dilakukan langsung tanpa baca Firestore dulu agar tetap jalan saat belum login.
+    const looksLikeUmkm = !idTrim.includes('@') || idTrim.toLowerCase().endsWith('@umkm.neurocycle.app');
+    if (looksLikeUmkm) {
+      const internalEmail = idTrim.includes('@')
+        ? idTrim.toLowerCase()
+        : `${idTrim.toLowerCase()}@umkm.neurocycle.app`;
+      try {
+        const cred = await signInWithEmailAndPassword(auth, internalEmail, passTrim);
+        const qUmkm = query(collection(db, 'umkm_partners'), where('ownerUid', '==', cred.user.uid));
+        const snapUmkm = await getDocs(qUmkm);
+        const umkmData = snapUmkm.docs[0]?.data() as any;
+        if (!umkmData || umkmData.status !== 'approved') {
+          await signOut(auth);
+          feedback.toast.warning('Akun UMKM Anda belum disetujui oleh Admin.');
+          return false;
+        }
+        setState('umkm_dashboard');
+        return true;
+      } catch (authErr: any) {
+        // Bukan akun UMKM atau password salah — lanjut ke pengecekan berikutnya.
+        const code = authErr?.code || '';
+        if (code && !/user-not-found|invalid-credential|invalid-login-credentials|wrong-password/.test(code)) {
+          console.warn('UMKM auth login error:', authErr);
+        }
+      }
+    }
+
+    // 4. Cek Institution Admin
     try {
       const usersRef = collection(db, 'users');
       const qInst = query(usersRef, where('email', '==', idTrim));
@@ -5160,6 +5243,16 @@ export default function App() {
         if (unsubscribeSnapshot) {
           unsubscribeSnapshot();
           unsubscribeSnapshot = null;
+        }
+
+        // Deteksi UMKM: jika email mengandung domain internal UMKM
+        if (currentUser.email && currentUser.email.endsWith('@umkm.neurocycle.app')) {
+          if (stateRef.current === 'login' || !authHandledRef.current) {
+            authHandledRef.current = true;
+            setState('umkm_dashboard');
+            setIsInitializing(false);
+          }
+          return;
         }
 
         if (stateRef.current === 'login' || !authHandledRef.current) {
@@ -5530,6 +5623,10 @@ export default function App() {
 
     const isUmkm = isUmkmVoucher(offer);
     const voucherCode = isUmkm ? generateVoucherCode(offer.umkmName) : undefined;
+    const voucherExpiryDays = Number(offer.voucherExpiryDays) || 7;
+    const voucherExpiresAt = new Date(
+      Date.now() + voucherExpiryDays * 24 * 60 * 60 * 1000
+    ).toISOString();
     const newPoints = userData.points - offer.points;
     const today = new Date().toLocaleString('id-ID');
     const claimId = Math.random().toString(36).substr(2, 9);
@@ -5549,6 +5646,7 @@ export default function App() {
             isUmkmVoucher: true,
             voucherCode,
             rewardId: offer.id,
+            expiredAt: voucherExpiresAt,
             umkmName: offer.umkmName,
             umkmPhone: offer.umkmPhone,
             umkmInstagram: offer.umkmInstagram,
@@ -5588,6 +5686,8 @@ export default function App() {
     // === Khusus Voucher UMKM: terbitkan E-Voucher otomatis ===
     if (isUmkm) {
       try {
+        const issuedAt = new Date();
+        const expiredAt = new Date(voucherExpiresAt);
         await addDoc(collection(db, 'issued_vouchers'), {
           code: voucherCode,
           claimId,
@@ -5607,7 +5707,8 @@ export default function App() {
           notes: offer.notes || '',
           imageUrl: offer.imageUrl || '',
           status: 'issued',
-          issuedAt: new Date().toISOString(),
+          issuedAt: issuedAt.toISOString(),
+          expiredAt: expiredAt.toISOString(),
         });
       } catch (err: any) {
         await logError({
@@ -5628,6 +5729,9 @@ export default function App() {
         title: offer.title,
         points: offer.points,
         date: today,
+        userName: userData.displayName || '',
+        status: 'issued',
+        expiredAt: voucherExpiresAt,
         umkmName: offer.umkmName,
         umkmPhone: offer.umkmPhone,
         umkmInstagram: offer.umkmInstagram,
@@ -5795,6 +5899,18 @@ export default function App() {
                 partnerId={partnerData.id}
                 onClose={() => {
                   setPartnerData(null);
+                  setState('login');
+                }}
+              />
+            </Suspense>
+          </div>
+        )}
+        {state === 'umkm_dashboard' && (
+          <div className="fixed inset-0 z-[100] overflow-y-auto bg-stone-50">
+            <Suspense fallback={<LazyFallback />}>
+              <UmkmDashboard
+                onLogout={() => {
+                  signOut(auth).catch(() => {});
                   setState('login');
                 }}
               />
@@ -6508,20 +6624,30 @@ export default function App() {
             onShowUserDeposit={() => setShowUserDeposit(true)}
             onOpenLeaderboard={() => setState('leaderboard')}
             onOpenAchievements={() => setShowAchievementModal(true)}
-            onOpenEVoucher={(claim) => setIssuedEVoucher({
-              code: claim.voucherCode || `NC-${String(claim.id || '').slice(0, 8).toUpperCase()}`,
-              title: claim.title,
-              points: claim.points,
-              date: claim.date,
-              umkmName: claim.umkmName,
-              umkmPhone: claim.umkmPhone,
-              umkmInstagram: claim.umkmInstagram,
-              umkmAddress: claim.umkmAddress,
-              umkmCategory: claim.umkmCategory,
-              umkmCategoryLabel: claim.umkmCategoryLabel,
-              imageUrl: claim.imageUrl,
-              notes: claim.notes,
-            })}
+            onOpenEVoucher={(claim, meta) => {
+              if (meta?.status === 'used') {
+                feedback.toast.warning('Voucher ini sudah digunakan dan tidak bisa ditukar lagi ke UMKM.');
+                return;
+              }
+              setIssuedEVoucher({
+                code: claim.voucherCode || `NC-${String(claim.id || '').slice(0, 8).toUpperCase()}`,
+                title: claim.title,
+                points: claim.points,
+                date: claim.date,
+                userName: userData.displayName || '',
+                status: meta?.status,
+                usedAt: meta?.usedAt,
+                expiredAt: claim.expiredAt,
+                umkmName: claim.umkmName,
+                umkmPhone: claim.umkmPhone,
+                umkmInstagram: claim.umkmInstagram,
+                umkmAddress: claim.umkmAddress,
+                umkmCategory: claim.umkmCategory,
+                umkmCategoryLabel: claim.umkmCategoryLabel,
+                imageUrl: claim.imageUrl,
+                notes: claim.notes,
+              });
+            }}
             isDesktop={isDesktop}
           />
         )}

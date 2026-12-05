@@ -10,7 +10,8 @@ import {
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, addDoc, onSnapshot, query, where, getDocs,
 } from 'firebase/firestore';
-import { db } from '../../lib/firebase';
+import app, { db } from '../../lib/firebase';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import { normalizePhotoUrl } from '../../lib/photoUrl';
 import { logError } from '../../lib/errorLogger';
 import { WASTE_CATEGORIES } from '../../constants';
@@ -44,16 +45,19 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
     | 'institutions'
     | 'bank_partners'
     | 'umkm_partners'
+    | 'umkm_accounts'
     | 'leaderboard_rewards'
   >('users');
   const [instSearch, setInstSearch] = useState('');
   const [umkmSearch, setUmkmSearch] = useState('');
+  const [umkmAccountSearch, setUmkmAccountSearch] = useState('');
   const [users, setUsers] = useState<UserData[]>([]);
   const [partners, setPartners] = useState<any[]>([]);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [reviews, setReviews] = useState<any[]>([]);
   const [institutions, setInstitutions] = useState<any[]>([]);
   const [umkmPartners, setUmkmPartners] = useState<any[]>([]);
+  const [umkmCredentials, setUmkmCredentials] = useState<Record<string, any>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [selectedUser, setSelectedUser] = useState<UserData | null>(null);
@@ -217,6 +221,23 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
       list.sort((a: any, b: any) => (b.createdAt || '').localeCompare(a.createdAt || ''));
       setUmkmPartners(list);
     });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const unsub = onSnapshot(
+      collection(db, 'umkm_credentials'),
+      (snap) => {
+        const map: Record<string, any> = {};
+        snap.docs.forEach((d) => {
+          map[d.id] = { id: d.id, ...d.data() };
+        });
+        setUmkmCredentials(map);
+      },
+      (err) => {
+        console.warn('Gagal memuat kredensial UMKM:', err);
+      }
+    );
     return () => unsub();
   }, []);
 
@@ -638,6 +659,82 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
       feedback.toast.success(`Partner "${name}" berhasil dihapus.`);
     } catch (err: any) {
       feedback.toast.error('Gagal menghapus partner: ' + err.message);
+    }
+  };
+
+  const handleDeleteUmkm = async (umkm: any) => {
+    const name = umkm?.businessName || 'UMKM';
+    const ok = await feedback.confirm({
+      title: 'Hapus UMKM',
+      message: `Hapus UMKM "${name}" secara permanen? Profil, voucher, e-voucher terbit, dan kredensial login akan dihapus dari database.`,
+      confirmLabel: 'Hapus Permanen',
+      tone: 'danger',
+    });
+    if (!ok) return;
+
+    const safeDelete = async (ref: any) => {
+      try {
+        await deleteDoc(ref);
+        return true;
+      } catch (err) {
+        console.warn('Gagal menghapus dokumen:', ref?.path, err);
+        return false;
+      }
+    };
+
+    try {
+      const nameKey = String(name).trim().toLowerCase();
+
+      // Hapus akun Firebase Auth melalui backend agar username dapat dipakai lagi.
+      const functions = getFunctions(app);
+      const deleteUmkmAccount = httpsCallable(functions, 'deleteUmkmAccount');
+      await deleteUmkmAccount({
+        umkmId: umkm.id,
+        ownerUid: umkm.ownerUid || umkmCredentials[umkm.id]?.ownerUid || '',
+      });
+
+      // 1. Reward / voucher katalog milik UMKM (cocokkan id atau nama untuk data lama)
+      const rewardsSnap = await getDocs(collection(db, 'rewards'));
+      const rewardRefs: any[] = [];
+      rewardsSnap.forEach((d) => {
+        const rd: any = d.data();
+        const sameId = String(rd.umkmId || '') === String(umkm.id);
+        const sameName = nameKey !== '' && String(rd.umkmName || '').trim().toLowerCase() === nameKey;
+        const titleMatch = nameKey !== '' && String(rd.title || '').toLowerCase().includes(nameKey);
+        const isUmkmReward =
+          rd.rewardType === 'umkm' ||
+          rd.voucherType === 'umkm' ||
+          rd.category === 'Voucher UMKM';
+        if (sameId || (isUmkmReward && (sameName || titleMatch))) {
+          rewardRefs.push(d.ref);
+        }
+      });
+
+      // 2. E-voucher yang sudah diterbitkan untuk UMKM ini
+      const vouchersSnap = await getDocs(
+        query(collection(db, 'issued_vouchers'), where('umkmId', '==', umkm.id))
+      );
+      const voucherRefs = vouchersSnap.docs.map((d) => d.ref);
+
+      // 3. Kredensial login (koleksi khusus admin; aman jika belum ada)
+      const credentialRef = doc(db, 'umkm_credentials', umkm.id);
+
+      const results = await Promise.all([
+        ...rewardRefs.map(safeDelete),
+        ...voucherRefs.map(safeDelete),
+        safeDelete(credentialRef),
+      ]);
+      const deletedRelated = results.filter(Boolean).length;
+
+      // 4. Dokumen profil UMKM — langkah terakhir agar jika gagal, data utama tetap ada.
+      await deleteDoc(doc(db, 'umkm_partners', umkm.id));
+
+      feedback.toast.success(
+        `UMKM "${name}" dihapus permanen (${deletedRelated} data terkait ikut terhapus).`
+      );
+    } catch (err: any) {
+      console.error('Gagal menghapus data UMKM:', err);
+      feedback.toast.error('Gagal menghapus data UMKM: ' + (err?.message || 'terjadi kesalahan'));
     }
   };
 
@@ -1237,6 +1334,7 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                 { id: 'institutions', label: 'Institusi & Sekolah', icon: Building2, badge: institutions.filter(i => i.approvalStatus === 'pending').length },
                 { id: 'bank_partners', label: 'Partner Bank Sampah', icon: Recycle, badge: partners.length },
                 { id: 'umkm_partners', label: 'Mitra UMKM', icon: ShoppingBag, badge: umkmPartners.filter(u => u.status === 'pending').length },
+                { id: 'umkm_accounts', label: 'Informasi UMKM', icon: KeyRound, badge: umkmPartners.length },
                 { id: 'partners', label: 'Verifikasi Pengajuan', icon: ShieldAlert, badge: partners.filter(p => p.status === 'pending').length },
               ]
             },
@@ -2490,6 +2588,7 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                               umkmAddress: u.address || '',
                                               umkmCategory: umkmCat.id,
                                               umkmCategoryLabel: umkmCat.label,
+                                              voucherExpiryDays: Number(u.voucherExpiryDays) || 7,
                                               notes: u.notes || '',
                                               imageUrl: u.thumbnailUrl || '',
                                               description: `Voucher resmi mitra UMKM ${u.businessName} (${u.address})`,
@@ -2534,48 +2633,7 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                     </>
                                   )}
                                   <button
-                                    onClick={async () => {
-                                      const ok = await feedback.confirm({
-                                        title: 'Hapus Pengajuan UMKM',
-                                        message: `Hapus data UMKM "${u.businessName}"?`,
-                                        confirmLabel: 'Hapus',
-                                        tone: 'danger',
-                                      });
-                                      if (ok) {
-                                        try {
-                                          const nameKey = String(u.businessName || '').trim().toLowerCase();
-                                          const rewardsSnap = await getDocs(collection(db, 'rewards'));
-                                          const rewardRefs: any[] = [];
-                                          rewardsSnap.forEach((d) => {
-                                            const rd: any = d.data();
-                                            const sameId = String(rd.umkmId || '') === String(u.id);
-                                            const sameName =
-                                              nameKey !== '' &&
-                                              String(rd.umkmName || '').trim().toLowerCase() === nameKey;
-                                            const titleMatch =
-                                              nameKey !== '' &&
-                                              String(rd.title || '').toLowerCase().includes(nameKey);
-                                            const isUmkmReward =
-                                              rd.rewardType === 'umkm' ||
-                                              rd.voucherType === 'umkm' ||
-                                              rd.category === 'Voucher UMKM';
-                                            if (sameId || (isUmkmReward && (sameName || titleMatch))) {
-                                              rewardRefs.push(d.ref);
-                                            }
-                                          });
-
-                                          await Promise.all(rewardRefs.map((ref) => deleteDoc(ref)));
-                                          await deleteDoc(doc(db, 'umkm_partners', u.id));
-
-                                          feedback.toast.success(
-                                            `Data UMKM "${u.businessName}" & ${rewardRefs.length} voucher terkait berhasil dihapus.`
-                                          );
-                                        } catch (err) {
-                                          console.error('Gagal menghapus data UMKM:', err);
-                                          feedback.toast.error('Gagal menghapus data UMKM.');
-                                        }
-                                      }
-                                    }}
+                                    onClick={() => handleDeleteUmkm(u)}
                                     className="p-1.5 text-stone-400 hover:text-rose-600 rounded-lg transition-colors cursor-pointer"
                                     title="Hapus Data UMKM"
                                   >
@@ -2585,6 +2643,195 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                               </td>
                             </tr>
                           ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </motion.div>
+            )}
+
+            {activeTab === 'umkm_accounts' && (
+              <motion.div
+                key="umkm_accounts"
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -20 }}
+                className="bg-white rounded-[48px] border border-stone-100 shadow-xl overflow-hidden"
+              >
+                <div className="p-6 md:p-8 border-b border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-stone-50/50">
+                  <div>
+                    <h3 className="text-xl font-display font-black text-stone-900">Akun & Kredensial UMKM</h3>
+                    <p className="text-xs text-stone-500 mt-1">
+                      Pantau username, email login, status, dan password UMKM yang mendaftar.
+                    </p>
+                  </div>
+                  <div className="relative w-full sm:w-72">
+                    <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
+                    <input
+                      type="text"
+                      value={umkmAccountSearch}
+                      onChange={(e) => setUmkmAccountSearch(e.target.value)}
+                      placeholder="Cari usaha, username, atau email..."
+                      className="w-full pl-10 pr-4 py-2.5 bg-white border border-stone-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-emerald-500/30"
+                    />
+                  </div>
+                </div>
+
+                <div className="px-6 md:px-8 py-3 bg-amber-50/60 border-b border-amber-100 text-[11px] text-amber-800">
+                  Password hanya tersimpan untuk pendaftaran baru setelah fitur ini aktif. Akun UMKM lama tidak memiliki password tersimpan karena dikelola Firebase Auth.
+                </div>
+
+                {umkmPartners.length === 0 ? (
+                  <div className="p-16 text-center text-stone-500">
+                    <KeyRound className="mx-auto text-stone-300 mb-3" size={40} />
+                    <p className="text-lg font-bold text-stone-700 mb-1">Belum ada akun UMKM</p>
+                    <p className="text-sm text-stone-400">Akun yang mendaftar akan muncul di sini beserta kredensialnya.</p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead className="bg-stone-50/80 border-b border-stone-100 text-[10px] font-black uppercase tracking-wider text-stone-400">
+                        <tr>
+                          <th className="px-6 py-4">Usaha & Pemilik</th>
+                          <th className="px-4 py-4">Username</th>
+                          <th className="px-4 py-4">Email Login</th>
+                          <th className="px-4 py-4">Password</th>
+                          <th className="px-4 py-4">Status</th>
+                          <th className="px-4 py-4">Kontak</th>
+                          <th className="px-4 py-4">Terdaftar</th>
+                          <th className="px-6 py-4 text-right">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-stone-100 text-sm">
+                        {umkmPartners
+                          .filter((u) => {
+                            const q = umkmAccountSearch.trim().toLowerCase();
+                            if (!q) return true;
+                            return (
+                              (u.businessName || '').toLowerCase().includes(q) ||
+                              (u.ownerName || '').toLowerCase().includes(q) ||
+                              (u.username || '').toLowerCase().includes(q) ||
+                              (u.internalEmail || '').toLowerCase().includes(q)
+                            );
+                          })
+                          .map((u) => {
+                            const cred = umkmCredentials[u.id];
+                            const pass = cred?.password as string | undefined;
+                            const revealed =
+                              showPasswordMap[`umkm_${u.id}`] !== undefined
+                                ? showPasswordMap[`umkm_${u.id}`]
+                                : true;
+                            const username = u.username || cred?.username || '';
+                            const email =
+                              u.internalEmail ||
+                              cred?.internalEmail ||
+                              (username ? `${username}@umkm.neurocycle.app` : '');
+                            return (
+                              <tr key={u.id} className="hover:bg-stone-50/60 transition-colors">
+                                <td className="px-6 py-4">
+                                  <p className="font-bold text-stone-900">{u.businessName}</p>
+                                  <p className="text-xs text-stone-500">{u.ownerName}</p>
+                                </td>
+                                <td className="px-4 py-4 whitespace-nowrap">
+                                  {username ? (
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="text-xs font-semibold text-stone-800">@{username}</span>
+                                      <button
+                                        onClick={() => copyToClipboard(username, `umkm_user_${u.id}`, 'Username')}
+                                        className="p-1 text-stone-400 hover:text-stone-700 transition-colors cursor-pointer"
+                                        title="Salin Username"
+                                      >
+                                        {copiedKey === `umkm_user_${u.id}` ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <span className="text-xs text-stone-400">-</span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-4 whitespace-nowrap">
+                                  {email ? (
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="text-xs text-stone-700">{email}</span>
+                                      <button
+                                        onClick={() => copyToClipboard(email, `umkm_email_${u.id}`, 'Email')}
+                                        className="p-1 text-stone-400 hover:text-stone-700 transition-colors cursor-pointer"
+                                        title="Salin Email"
+                                      >
+                                        {copiedKey === `umkm_email_${u.id}` ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <span className="text-xs text-stone-400">-</span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-4 whitespace-nowrap">
+                                  {pass ? (
+                                    <div className="flex items-center gap-1">
+                                      <code className="text-xs font-mono bg-emerald-50 font-bold px-2 py-0.5 rounded-lg border border-emerald-200 text-emerald-900">
+                                        {revealed ? pass : '••••••••'}
+                                      </code>
+                                      <button
+                                        onClick={() => toggleShowPassword(`umkm_${u.id}`)}
+                                        className="p-1 text-stone-400 hover:text-stone-700 transition-colors cursor-pointer"
+                                        title={revealed ? 'Sembunyikan' : 'Tampilkan'}
+                                      >
+                                        {revealed ? <EyeOff size={13} /> : <Eye size={13} />}
+                                      </button>
+                                      <button
+                                        onClick={() => copyToClipboard(pass, `umkm_pass_${u.id}`, 'Password')}
+                                        className="p-1 text-stone-400 hover:text-stone-700 transition-colors cursor-pointer"
+                                        title="Salin Password"
+                                      >
+                                        {copiedKey === `umkm_pass_${u.id}` ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <span
+                                      className="text-[11px] text-stone-400"
+                                      title="Akun lama: password dikelola Firebase Auth dan tidak dapat ditampilkan."
+                                    >
+                                      Tidak tersimpan
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-4 whitespace-nowrap">
+                                  <span
+                                    className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                                      u.status === 'approved'
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        : u.status === 'rejected'
+                                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                          : 'bg-amber-50 text-amber-700 border-amber-200'
+                                    }`}
+                                  >
+                                    {u.status === 'approved' ? 'Disetujui' : u.status === 'rejected' ? 'Ditolak' : 'Menunggu'}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-4 whitespace-nowrap">
+                                  {u.phone && <p className="text-xs text-stone-600">{u.phone}</p>}
+                                  {u.instagram && <p className="text-[11px] text-emerald-600">@{u.instagram}</p>}
+                                </td>
+                                <td className="px-4 py-4 whitespace-nowrap text-xs text-stone-500">
+                                  {u.createdAt
+                                    ? new Date(u.createdAt).toLocaleDateString('id-ID', {
+                                        day: 'numeric',
+                                        month: 'short',
+                                        year: 'numeric',
+                                      })
+                                    : '-'}
+                                </td>
+                                <td className="px-6 py-4 whitespace-nowrap text-right">
+                                  <button
+                                    onClick={() => handleDeleteUmkm(u)}
+                                    className="p-2 text-stone-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                    title="Hapus UMKM secara permanen"
+                                  >
+                                    <Trash2 size={15} />
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
                       </tbody>
                     </table>
                   </div>
