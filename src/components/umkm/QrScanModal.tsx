@@ -13,6 +13,7 @@ const SCANNER_ID = 'neurocycle-umkm-qr-scanner';
 export const QrScanModal: React.FC<QrScanModalProps> = ({ onClose, onDecoded }) => {
   const [starting, setStarting] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [rawError, setRawError] = useState<string | null>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const finishedRef = useRef(false);
   const onDecodedRef = useRef(onDecoded);
@@ -33,10 +34,21 @@ export const QrScanModal: React.FC<QrScanModalProps> = ({ onClose, onDecoded }) 
       }
     };
 
+    const getErrorText = (err: unknown): string => {
+      if (typeof err === 'string') return err.toLowerCase();
+      const e = err as any;
+      const name = e?.name ? `${e.name}: ` : '';
+      return `${name}${e?.message || ''}`.toLowerCase();
+    };
+
     const start = async () => {
       if (!isMounted) return;
 
-      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      if (
+        typeof navigator === 'undefined' ||
+        !window.isSecureContext ||
+        !navigator.mediaDevices?.getUserMedia
+      ) {
         setStarting(false);
         setError(
           'Kamera hanya bisa diakses lewat HTTPS atau localhost. Buka aplikasi melalui https:// atau http://localhost, atau masukkan kode voucher secara manual.'
@@ -49,6 +61,24 @@ export const QrScanModal: React.FC<QrScanModalProps> = ({ onClose, onDecoded }) 
       element.innerHTML = '';
 
       let instance: Html5Qrcode | null = null;
+      let lastError: unknown = null;
+
+      const onSuccess = (decodedText: string) => {
+        if (finishedRef.current) return;
+        finishedRef.current = true;
+        void safeStop(instance);
+        onDecodedRef.current(decodedText);
+      };
+
+      const qrConfig = { fps: 10, qrbox: { width: 250, height: 250 } };
+      // Coba kamera belakang dulu, lalu kamera depan/utama.
+      // Jangan panggil getCameras() sebelum start() karena membuka kamera dua kali
+      // berturut-turut bisa gagal (NotReadableError) di banyak perangkat Windows.
+      const attempts: Array<string | MediaTrackConstraints> = [
+        { facingMode: 'environment' },
+        { facingMode: 'user' },
+      ];
+
       try {
         instance = new Html5Qrcode(SCANNER_ID, {
           formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
@@ -57,35 +87,20 @@ export const QrScanModal: React.FC<QrScanModalProps> = ({ onClose, onDecoded }) 
         });
         scannerRef.current = instance;
 
-        let cameraConfig: string | MediaTrackConstraints = { facingMode: 'environment' };
-        try {
-          const cams = await Html5Qrcode.getCameras();
-          if (cams.length > 0) {
-            const rear =
-              cams.find((c) => /(back|rear|environment|belakang)/i.test(c.label)) ||
-              cams[cams.length - 1];
-            cameraConfig = rear.id;
+        for (const cameraConfig of attempts) {
+          try {
+            await instance.start(cameraConfig, qrConfig, onSuccess, () => undefined);
+            lastError = null;
+            break;
+          } catch (err) {
+            lastError = err;
+            if (/notallowed|permission|denied|security/.test(getErrorText(err))) {
+              break;
+            }
           }
-        } catch {
-          // biarkan fallback facingMode environment
         }
 
-        if (!isMounted) {
-          await safeStop(instance);
-          return;
-        }
-
-        await instance.start(
-          cameraConfig,
-          { fps: 10, qrbox: { width: 250, height: 250 } },
-          (decodedText) => {
-            if (finishedRef.current) return;
-            finishedRef.current = true;
-            void safeStop(instance);
-            onDecodedRef.current(decodedText);
-          },
-          () => undefined
-        );
+        if (lastError) throw lastError;
 
         if (!isMounted) {
           await safeStop(instance);
@@ -96,19 +111,19 @@ export const QrScanModal: React.FC<QrScanModalProps> = ({ onClose, onDecoded }) 
         if (!isMounted) return;
         console.error('Gagal membuka kamera:', err);
         setStarting(false);
-        const msg = (typeof err === 'string' ? err : err?.message || '').toLowerCase();
-        if (msg.includes('permission') || msg.includes('notallowed') || msg.includes('denied')) {
+        setRawError(typeof err === 'string' ? err : err?.message || String(err ?? ''));
+        const msg = getErrorText(err);
+        if (/permission|notallowed|denied|security/.test(msg)) {
           setError(
-            'Izin kamera ditolak browser. Aktifkan izin kamera pada pengaturan situs, atau masukkan kode voucher secara manual.'
+            'Izin kamera ditolak browser. Klik ikon kamera/kunci di address bar lalu ubah izin kamera menjadi "Izinkan" (Allow).'
           );
-        } else if (
-          msg.includes('notfound') ||
-          msg.includes('no camera') ||
-          msg.includes('devicesnotfound') ||
-          msg.includes('overconstrained')
-        ) {
+        } else if (/notfound|no camera|devicesnotfound|overconstrained|notsupported/.test(msg)) {
           setError(
-            'Kamera tidak ditemukan pada perangkat ini. Gunakan perangkat yang memiliki kamera, atau masukkan kode voucher secara manual.'
+            'Kamera tidak ditemukan atau tidak didukung perangkat ini. Gunakan perangkat yang memiliki kamera, atau masukkan kode voucher secara manual.'
+          );
+        } else if (/notreadable|trackstart|source|in use|busy|aborted/.test(msg)) {
+          setError(
+            'Kamera gagal dimulai karena sedang dipakai aplikasi/tab lain. Tutup aplikasi lain yang memakai kamera, lalu coba lagi.'
           );
         } else {
           setError(
@@ -196,6 +211,11 @@ export const QrScanModal: React.FC<QrScanModalProps> = ({ onClose, onDecoded }) 
               <div className="absolute inset-0 flex flex-col items-center justify-center bg-stone-900 text-center px-5">
                 <AlertTriangle size={30} className="text-amber-400 mb-2" />
                 <p className="text-[11px] text-white/80 leading-relaxed">{error}</p>
+                {rawError && (
+                  <p className="mt-2 text-[9px] text-white/40 leading-relaxed break-words max-h-16 overflow-hidden">
+                    Detail: {rawError}
+                  </p>
+                )}
               </div>
             )}
           </div>
