@@ -738,6 +738,88 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
     }
   };
 
+  const handleApproveUmkm = async (umkm: any) => {
+    try {
+      const umkmCat = resolveUmkmCategory(umkm.umkmCategory || umkm.category);
+      await updateDoc(doc(db, 'umkm_partners', umkm.id), {
+        status: 'approved',
+        approvedAt: new Date().toISOString(),
+        rejectReason: '',
+      });
+
+      // Cek apakah voucher katalog sudah pernah diterbitkan untuk UMKM ini.
+      const rewardsSnap = await getDocs(collection(db, 'rewards'));
+      let existingRewardId: string | null = null;
+      rewardsSnap.forEach((d) => {
+        const rd: any = d.data();
+        if (String(rd.umkmId || '') === String(umkm.id)) existingRewardId = d.id;
+      });
+
+      if (existingRewardId) {
+        // Aktifkan kembali voucher yang sebelumnya dinonaktifkan.
+        await updateDoc(doc(db, 'rewards', existingRewardId), { isActive: true });
+      } else {
+        await addDoc(collection(db, 'rewards'), {
+          title: `${umkm.voucherTitle} (${umkm.businessName})`,
+          points: Number(umkm.voucherPoints) || 500,
+          category: 'Voucher UMKM',
+          rewardType: 'umkm',
+          voucherType: 'umkm',
+          umkmId: umkm.id,
+          umkmName: umkm.businessName,
+          umkmPhone: umkm.phone || '',
+          umkmInstagram: umkm.instagram || '',
+          umkmAddress: umkm.address || '',
+          umkmCategory: umkmCat.id,
+          umkmCategoryLabel: umkmCat.label,
+          voucherExpiryDays: Number(umkm.voucherExpiryDays) || 7,
+          notes: umkm.notes || '',
+          imageUrl: umkm.thumbnailUrl || '',
+          description: `Voucher resmi mitra UMKM ${umkm.businessName} (${umkm.address})`,
+          isActive: true,
+          createdAt: new Date().toISOString(),
+        });
+      }
+      feedback.toast.success(`UMKM "${umkm.businessName}" disetujui & voucher diterbitkan!`);
+    } catch (err) {
+      console.error('Gagal menyetujui UMKM:', err);
+      feedback.toast.error('Gagal menyetujui UMKM.');
+    }
+  };
+
+  const handleRejectUmkm = async (umkm: any) => {
+    const reason = await feedback.prompt({
+      title: `Tolak UMKM "${umkm.businessName}"`,
+      message: 'Masukkan alasan penolakan.',
+      placeholder: 'Data usaha belum lengkap',
+      defaultValue: 'Data usaha belum lengkap',
+      confirmLabel: 'Tolak',
+    });
+    if (reason === null) return;
+    try {
+      await updateDoc(doc(db, 'umkm_partners', umkm.id), {
+        status: 'rejected',
+        rejectReason: reason || 'Tidak memenuhi kriteria',
+      });
+
+      // Nonaktifkan voucher katalog agar tidak muncul di Penukaran Poin.
+      const rewardsSnap = await getDocs(collection(db, 'rewards'));
+      const updates: Promise<any>[] = [];
+      rewardsSnap.forEach((d) => {
+        const rd: any = d.data();
+        if (String(rd.umkmId || '') === String(umkm.id)) {
+          updates.push(updateDoc(doc(db, 'rewards', d.id), { isActive: false }));
+        }
+      });
+      await Promise.all(updates);
+
+      feedback.toast.info(`UMKM "${umkm.businessName}" ditolak.`);
+    } catch (err) {
+      console.error('Gagal menolak UMKM:', err);
+      feedback.toast.error('Gagal menolak UMKM.');
+    }
+  };
+
   const handleApproveFlagged = async (txId: string, userToken: string, category: string, weight: number, partnerUid: string) => {
     try {
       // 1. Update status transaksi
@@ -2568,69 +2650,34 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                                   {u.status === 'pending' && (
                                     <>
                                       <button
-                                        onClick={async () => {
-                                          try {
-                                            await updateDoc(doc(db, 'umkm_partners', u.id), {
-                                              status: 'approved',
-                                              approvedAt: new Date().toISOString(),
-                                            });
-                                            const umkmCat = resolveUmkmCategory(u.umkmCategory || u.category);
-                                            await addDoc(collection(db, 'rewards'), {
-                                              title: `${u.voucherTitle} (${u.businessName})`,
-                                              points: Number(u.voucherPoints) || 500,
-                                              category: 'Voucher UMKM',
-                                              rewardType: 'umkm',
-                                              voucherType: 'umkm',
-                                              umkmId: u.id,
-                                              umkmName: u.businessName,
-                                              umkmPhone: u.phone || '',
-                                              umkmInstagram: u.instagram || '',
-                                              umkmAddress: u.address || '',
-                                              umkmCategory: umkmCat.id,
-                                              umkmCategoryLabel: umkmCat.label,
-                                              voucherExpiryDays: Number(u.voucherExpiryDays) || 7,
-                                              notes: u.notes || '',
-                                              imageUrl: u.thumbnailUrl || '',
-                                              description: `Voucher resmi mitra UMKM ${u.businessName} (${u.address})`,
-                                              isActive: true,
-                                              createdAt: new Date().toISOString(),
-                                            });
-                                            feedback.toast.success(`UMKM "${u.businessName}" disetujui & voucher diterbitkan!`);
-                                          } catch (err) {
-                                            console.error('Gagal menyetujui UMKM:', err);
-                                            feedback.toast.error('Gagal menyetujui UMKM.');
-                                          }
-                                        }}
+                                        onClick={() => handleApproveUmkm(u)}
                                         className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-black uppercase tracking-wider transition-all active:scale-95 shadow-sm cursor-pointer"
                                       >
                                         Approve
                                       </button>
                                       <button
-                                        onClick={async () => {
-                                          const reason = await feedback.prompt({
-                                            title: `Tolak UMKM "${u.businessName}"`,
-                                            message: 'Masukkan alasan penolakan.',
-                                            placeholder: 'Data usaha belum lengkap',
-                                            defaultValue: 'Data usaha belum lengkap',
-                                            confirmLabel: 'Tolak',
-                                          });
-                                          if (reason === null) return;
-                                          try {
-                                            await updateDoc(doc(db, 'umkm_partners', u.id), {
-                                              status: 'rejected',
-                                              rejectReason: reason || 'Tidak memenuhi kriteria',
-                                            });
-                                            feedback.toast.info(`UMKM "${u.businessName}" ditolak.`);
-                                          } catch (err) {
-                                            console.error('Gagal menolak UMKM:', err);
-                                            feedback.toast.error('Gagal menolak UMKM.');
-                                          }
-                                        }}
+                                        onClick={() => handleRejectUmkm(u)}
                                         className="px-3 py-1.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-xl text-[10px] font-black uppercase tracking-wider border border-rose-200 transition-all active:scale-95 cursor-pointer"
                                       >
                                         Tolak
                                       </button>
                                     </>
+                                  )}
+                                  {u.status === 'approved' && (
+                                    <button
+                                      onClick={() => handleRejectUmkm(u)}
+                                      className="px-3 py-1.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-xl text-[10px] font-black uppercase tracking-wider border border-rose-200 transition-all active:scale-95 cursor-pointer"
+                                    >
+                                      Reject
+                                    </button>
+                                  )}
+                                  {u.status === 'rejected' && (
+                                    <button
+                                      onClick={() => handleApproveUmkm(u)}
+                                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-black uppercase tracking-wider transition-all active:scale-95 shadow-sm cursor-pointer"
+                                    >
+                                      Aktifkan Lagi
+                                    </button>
                                   )}
                                   <button
                                     onClick={() => handleDeleteUmkm(u)}
