@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
@@ -13,9 +13,9 @@ import {
   ShieldCheck,
   CalendarDays,
   ArrowLeft,
-  Clock,
 } from 'lucide-react';
 import { feedback } from '../ui/FeedbackProvider';
+import { VoucherCountdown } from '../ui/VoucherCountdown';
 import { UmkmThumbnail } from './UmkmThumbnail';
 import { normalizeInstagram, normalizeWaPhone } from '../../lib/voucherCode';
 
@@ -27,6 +27,7 @@ export interface EVoucherData {
   userName?: string;
   status?: string;
   usedAt?: string;
+  issuedAt?: string;
   expiredAt?: string;
   umkmName?: string;
   umkmPhone?: string;
@@ -56,8 +57,13 @@ export const EVoucherModal: React.FC<EVoucherModalProps> = ({ voucher, onClose }
     ? `NCV:${voucher.code}|${encodeURIComponent(voucher.userName)}`
     : `NCV:${voucher.code}`;
   const expiredAt = voucher.expiredAt ? new Date(voucher.expiredAt) : null;
-  const isExpired = expiredAt ? new Date() > expiredAt : false;
-  const formatExpired = (d: Date) => d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!expiredAt) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [voucher.expiredAt]);
+  const isExpired = expiredAt ? now > expiredAt.getTime() : false;
   const formatUsedAt = (iso?: string) => {
     if (!iso) return '-';
     const d = new Date(iso);
@@ -182,6 +188,20 @@ export const EVoucherModal: React.FC<EVoucherModalProps> = ({ voucher, onClose }
                 <QRCodeSVG value={qrValue} size={168} level="M" includeMargin={false} />
               </div>
               <p className="text-[10px] text-stone-400 mt-2">Pindai QR ini di dashboard UMKM</p>
+              {voucher.expiredAt && (
+                <div className="mt-3 flex justify-center">
+                  <VoucherCountdown
+                    expiredAt={voucher.expiredAt}
+                    issuedAt={voucher.issuedAt}
+                    compact
+                  />
+                </div>
+              )}
+              {isExpired && (
+                <p className="mt-2 text-[11px] font-bold text-red-600">
+                  Voucher sudah kadaluarsa dan tidak bisa ditukar.
+                </p>
+              )}
               <button
                 type="button"
                 onClick={handleCopy}
@@ -270,11 +290,8 @@ export const EVoucherModal: React.FC<EVoucherModalProps> = ({ voucher, onClose }
                 </span>
               </div>
 
-              {expiredAt && (
-                <div className={`flex items-center justify-center gap-2 text-[11px] font-bold px-3 py-1.5 rounded-xl ${isExpired ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'}`}>
-                  <Clock size={13} />
-                  {isExpired ? 'Voucher sudah kadaluarsa' : `Berlaku sampai ${formatExpired(expiredAt)}`}
-                </div>
+              {voucher.expiredAt && (
+                <VoucherCountdown expiredAt={voucher.expiredAt} issuedAt={voucher.issuedAt} />
               )}
 
               {voucher.notes && (
@@ -308,10 +325,17 @@ export const EVoucherModal: React.FC<EVoucherModalProps> = ({ voucher, onClose }
                   )}
                   <button
                     type="button"
-                    onClick={() => setCashierMode(true)}
-                    className={`flex items-center justify-center gap-2 py-3 rounded-2xl bg-stone-50 hover:bg-stone-100 border border-stone-200 text-stone-700 text-xs font-bold transition-colors cursor-pointer ${instagram ? '' : 'col-span-2'}`}
+                    onClick={() => {
+                      if (isExpired) {
+                        feedback.toast.error('Voucher sudah kadaluarsa dan tidak bisa ditukar.');
+                        return;
+                      }
+                      setCashierMode(true);
+                    }}
+                    disabled={isExpired}
+                    className={`flex items-center justify-center gap-2 py-3 rounded-2xl border text-xs font-bold transition-colors ${isExpired ? 'bg-stone-100 border-stone-200 text-stone-400 cursor-not-allowed' : 'bg-stone-50 hover:bg-stone-100 border-stone-200 text-stone-700 cursor-pointer'} ${instagram ? '' : 'col-span-2'}`}
                   >
-                    <ScanLine size={15} /> Tunjukkan di Kasir
+                    <ScanLine size={15} /> {isExpired ? 'Voucher Kadaluarsa' : 'Tunjukkan di Kasir'}
                   </button>
                 </div>
                 {!waPhone && !instagram && (

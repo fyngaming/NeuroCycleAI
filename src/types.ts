@@ -133,6 +133,7 @@ export interface ClaimHistoryItem {
   voucherCode?: string;
   rewardId?: string;
   expiredAt?: string;
+  issuedAt?: string;
   umkmName?: string;
   umkmPhone?: string;
   umkmInstagram?: string;

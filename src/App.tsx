@@ -114,6 +114,7 @@ import DesktopSidebar from './components/navigation/DesktopSidebar';
 import HomeInfoBanner from './components/home/HomeInfoBanner';
 import AppFooter from './components/navigation/AppFooter';
 import { EcoLoader } from './components/ui/EcoLoader';
+import { VoucherCountdown } from './components/ui/VoucherCountdown';
 import { UmkmThumbnail } from './components/umkm/UmkmThumbnail';
 import { EVoucherModal, type EVoucherData } from './components/umkm/EVoucherModal';
 import { UMKM_CATEGORIES, resolveUmkmCategory, isUmkmVoucher } from './lib/umkmCategories';
@@ -203,6 +204,7 @@ interface ClaimHistoryItem {
   voucherCode?: string;
   rewardId?: string;
   expiredAt?: string;
+  issuedAt?: string;
   umkmName?: string;
   umkmPhone?: string;
   umkmInstagram?: string;
@@ -549,6 +551,11 @@ const RedemptionCenter = ({
                           </span>
                         )}
                         <h4 className="font-bold text-stone-800 leading-snug line-clamp-2 min-h-[2.5rem]">{offer.title}</h4>
+                        {Number(offer.voucherExpiryDays) > 0 && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-stone-400">
+                            <Clock size={11} /> Berlaku {Number(offer.voucherExpiryDays)} hari setelah klaim
+                          </span>
+                        )}
                         <div className="mt-auto flex items-center justify-between gap-2 pt-2">
                           <div className="flex items-center gap-1.5">
                             <Coins size={13} className="text-amber-500" />
@@ -648,6 +655,13 @@ const RedemptionCenter = ({
                   Kamu sudah bisa mendapatkan <span className="font-bold text-emerald-600">"{selectedOffer.title}"</span>. Apakah kamu ingin klaim sekarang?
                 </p>
               </div>
+
+              {isUmkmVoucher(selectedOffer) && Number(selectedOffer.voucherExpiryDays) > 0 && (
+                <div className="mb-5 flex items-center justify-center gap-2 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5">
+                  <Clock size={14} />
+                  Voucher berlaku {Number(selectedOffer.voucherExpiryDays)} hari setelah klaim
+                </div>
+              )}
 
               <div className="space-y-3">
                 <button
@@ -1000,7 +1014,7 @@ const UserDashboard = ({
   onOpenAchievements?: () => void;
   onOpenEVoucher?: (
     claim: ClaimHistoryItem,
-    meta?: { status: string; usedAt?: string }
+    meta?: { status: string; usedAt?: string; issuedAt?: string; expiredAt?: string }
   ) => void;
   isDesktop?: boolean;
 }) => {
@@ -1122,14 +1136,14 @@ const UserDashboard = ({
   // yang sudah kedaluwarsa dan memblokir voucher yang sudah digunakan).
   const [issuedVoucherExpiry, setIssuedVoucherExpiry] = useState<Record<string, string>>({});
   const [issuedVoucherStatus, setIssuedVoucherStatus] = useState<
-    Record<string, { status: string; usedAt?: string }>
+    Record<string, { status: string; usedAt?: string; issuedAt?: string; expiredAt?: string }>
   >({});
   useEffect(() => {
     if (!userData.uid) return;
     const q = query(collection(db, 'issued_vouchers'), where('userUid', '==', userData.uid));
     const unsub = onSnapshot(q, (snap) => {
       const map: Record<string, string> = {};
-      const statusMap: Record<string, { status: string; usedAt?: string }> = {};
+      const statusMap: Record<string, { status: string; usedAt?: string; issuedAt?: string; expiredAt?: string }> = {};
       snap.docs.forEach((d) => {
         const data = d.data();
         if (data.code && data.expiredAt) map[data.code] = data.expiredAt;
@@ -1137,6 +1151,8 @@ const UserDashboard = ({
           statusMap[data.code] = {
             status: data.status || 'issued',
             usedAt: data.usedAt,
+            issuedAt: data.issuedAt,
+            expiredAt: data.expiredAt,
           };
         }
       });
@@ -1735,6 +1751,15 @@ const UserDashboard = ({
                             </span>
                           </div>
                         </div>
+                        {isEvoucher && (claim.expiredAt || voucherMeta?.expiredAt) && (
+                          <div className="flex items-center gap-2">
+                            <VoucherCountdown
+                              compact
+                              expiredAt={(claim.expiredAt || voucherMeta?.expiredAt) as string}
+                              issuedAt={claim.issuedAt || voucherMeta?.issuedAt}
+                            />
+                          </div>
+                        )}
                         {!isLeaderboardReward && claim.status !== 'Rejected' && (
                           <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-stone-100">
                             <div className="flex items-center gap-2 min-w-0">
@@ -5646,6 +5671,7 @@ export default function App() {
             isUmkmVoucher: true,
             voucherCode,
             rewardId: offer.id,
+            issuedAt: new Date().toISOString(),
             expiredAt: voucherExpiresAt,
             umkmName: offer.umkmName,
             umkmPhone: offer.umkmPhone,
@@ -5731,6 +5757,7 @@ export default function App() {
         date: today,
         userName: userData.displayName || '',
         status: 'issued',
+        issuedAt: new Date().toISOString(),
         expiredAt: voucherExpiresAt,
         umkmName: offer.umkmName,
         umkmPhone: offer.umkmPhone,
@@ -6637,7 +6664,8 @@ export default function App() {
                 userName: userData.displayName || '',
                 status: meta?.status,
                 usedAt: meta?.usedAt,
-                expiredAt: claim.expiredAt,
+                issuedAt: claim.issuedAt || meta?.issuedAt,
+                expiredAt: claim.expiredAt || meta?.expiredAt,
                 umkmName: claim.umkmName,
                 umkmPhone: claim.umkmPhone,
                 umkmInstagram: claim.umkmInstagram,
