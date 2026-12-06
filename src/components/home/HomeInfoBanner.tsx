@@ -261,11 +261,22 @@ export const HomeInfoBanner: React.FC<HomeInfoBannerProps> = ({
               <img
                 src={currentSlide.imageSrc}
                 alt={currentSlide.imageAlt}
-                className="w-full h-full object-cover object-right md:object-center opacity-20 scale-105 group-hover:scale-100 transition-transform duration-1000 ease-out"
+                className={`w-full h-full object-cover object-right ${
+                  isDesktop ? 'opacity-100' : 'opacity-60'
+                } scale-105 group-hover:scale-100 transition-transform duration-1000 ease-out`}
               />
-              {/* Light Soft Directional Scrim */}
-              <div className="absolute inset-0 bg-linear-to-r from-[#fafaf9]/95 via-[#fafaf9]/85 to-white/30" />
-              <div className="absolute inset-0 bg-linear-to-t from-[#fafaf9]/90 via-transparent to-white/50" />
+              {/* Directional Scrim: kiri tetap terang agar teks terbaca, kanan dibiarkan jelas agar ilustrasi terlihat */}
+              {isDesktop ? (
+                <>
+                  <div className="absolute inset-0 bg-linear-to-r from-[#fafaf9] via-[#fafaf9]/85 to-transparent" />
+                  <div className="absolute inset-x-0 bottom-0 h-20 bg-linear-to-t from-[#fafaf9]/80 to-transparent" />
+                </>
+              ) : (
+                <>
+                  <div className="absolute inset-0 bg-linear-to-r from-[#fafaf9]/95 via-[#fafaf9]/80 to-[#fafaf9]/40" />
+                  <div className="absolute inset-x-0 bottom-0 h-24 bg-linear-to-t from-[#fafaf9]/90 to-transparent" />
+                </>
+              )}
 
               {/* Ambient Soft Accents */}
               <div className={`absolute top-0 right-1/4 w-96 h-96 ${currentSlide.accentGlow} rounded-full blur-3xl`} />
