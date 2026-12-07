@@ -1,4 +1,53 @@
-// ─── Article Types ───────────────────────────────────────────────
+// ─── Article & Academy Module Types ──────────────────────────────
+export type AcademyTrackLevel = 'Pemula' | 'Menengah' | 'Lanjutan';
+
+export interface AcademyQuizQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface AcademyMediaPhoto {
+  src: string;
+  alt: string;
+  caption: string;
+  credit: string;
+  license: string;
+  sourceUrl?: string;
+}
+
+export interface AcademyVideo {
+  title: string;
+  channel: string;
+  youtubeId: string;
+  duration: string;
+  note?: string;
+}
+
+export interface AcademyReference {
+  title: string;
+  org: string;
+  url: string;
+}
+
+export interface AcademyModuleSection {
+  id: string;
+  title: string;
+  paragraphs: string[];
+  bullets?: string[];
+  table?: { headers: string[]; rows: string[][] };
+  highlight?: string;
+}
+
+export interface AcademyCaseStudy {
+  title: string;
+  scenario: string;
+  analysis: string;
+  takeaway: string;
+}
+
 export interface Article {
   id: string;
   title: string;
@@ -15,6 +64,51 @@ export interface Article {
   createdAt: string;
   color: string;
   icon: string;
+  // Optional NeuroCycle Academy (Dicoding-style) intensive module fields
+  trackId?: string;
+  trackTitle?: string;
+  trackLevel?: AcademyTrackLevel;
+  moduleOrder?: number;
+  tips?: string;
+  quiz?: AcademyQuizQuestion[];
+  heroPhoto?: AcademyMediaPhoto;
+  video?: AcademyVideo;
+  references?: AcademyReference[];
+  learningObjectives?: string[];
+  sections?: AcademyModuleSection[];
+  caseStudy?: AcademyCaseStudy;
+  dosDonts?: { dos: string[]; donts: string[] };
+  actionChecklist?: string[];
+}
+
+export interface AcademyBadge {
+  id: string;
+  trackId: string;
+  title: string;
+  subtitle: string;
+  level: AcademyTrackLevel;
+  accent: 'emerald' | 'teal' | 'amber';
+  earnedAt?: string;
+}
+
+export interface AcademyTrack {
+  id: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  level: AcademyTrackLevel;
+  accent: 'emerald' | 'teal' | 'amber' | 'slate';
+  badge?: AcademyBadge;
+  modules: Article[];
+}
+
+export interface UserAcademyProgress {
+  completedModuleIds: string[];
+  passedQuizModuleIds: string[];
+  bookmarkedModuleIds: string[];
+  earnedBadges: Record<string, string>; // trackId -> ISO earnedAt
+  lastModuleId?: string;
+  updatedAt: string;
 }
 
 // ─── Mission Types ────────────────────────────────────────────────

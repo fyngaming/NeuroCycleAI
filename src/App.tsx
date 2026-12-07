@@ -108,6 +108,9 @@ import type { Mission, MissionProgress, QuizQuestion } from './types';
 import { BadgeMedal } from './components/leaderboard/BadgeMedal';
 import UserProfileHeader from './components/profile/UserProfileHeader';
 import ActiveAchievementsCard from './components/profile/ActiveAchievementsCard';
+import AcademyBadgesCard from './components/profile/AcademyBadgesCard';
+import { buildAcademyTracks, SEED_ACADEMY_MODULES } from './services/academyService';
+import type { AcademyTrack } from './types';
 import { isBadgeActive } from './components/profile/badgeExpiryUtils';
 import ViewModeSwitcher, { ViewMode } from './components/navigation/ViewModeSwitcher';
 import DesktopSidebar from './components/navigation/DesktopSidebar';
@@ -139,6 +142,8 @@ const LeaderboardView = lazy(() => import('./components/leaderboard/LeaderboardV
 const AchievementModal = lazy(() => import('./components/leaderboard/AchievementModal'));
 const AdminDashboard = lazy(() => import('./components/admin/AdminDashboard'));
 const BersihKaliPixelGame = lazy(() => import('./components/games/BersihKaliPixelGame'));
+const AcademyHub = lazy(() => import('./components/academy/AcademyHub'));
+const ModuleClassroom = lazy(() => import('./components/academy/ModuleClassroom'));
 
 const LazyFallback = () => (
   <EcoLoader label="Memuat modul..." sublabel="Menyiapkan komponen NeuroCycle" />
@@ -729,180 +734,7 @@ const IconMap: Record<string, React.ElementType> = {
   AlertTriangle: AlertTriangle,
 };
 
-const EducationList = ({ onBack, onSelectArticle, isDesktop = false }: {
-  onBack: () => void,
-  onSelectArticle: (article: any) => void,
-  isDesktop?: boolean
-}) => {
-  const [articles, setArticles] = useState<any[]>([]);
-  const [loadingArticles, setLoadingArticles] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
-
-  useEffect(() => {
-    import('./services/missionService').then(({ getPublishedArticles }) => {
-      const unsub = getPublishedArticles((fetched: any[]) => {
-        setArticles(fetched.length > 0 ? fetched : EDUCATIONAL_ARTICLES);
-        setLoadingArticles(false);
-      });
-      return unsub;
-    });
-  }, []);
-
-  const displayArticles = useMemo(() => {
-    if (loadingArticles) return [];
-    if (!searchQuery.trim()) return articles;
-    const q = searchQuery.toLowerCase();
-    return articles.filter(a =>
-      a.title?.toLowerCase().includes(q) ||
-      a.excerpt?.toLowerCase().includes(q) ||
-      a.author?.toLowerCase().includes(q)
-    );
-  }, [loadingArticles, articles, searchQuery]);
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0 }}
-      className={`pb-40 ${isDesktop ? 'p-6 sm:p-8 max-w-5xl mx-auto' : 'p-4 pb-36 max-w-md mx-auto'}`}
-    >
-      <header className="flex items-center justify-between mb-5">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-display font-black text-stone-900 flex items-center gap-2">
-            <span>Pusat Edukasi</span>
-            <BookOpen size={20} className="text-emerald-600" />
-          </h2>
-          <p className="text-[11px] sm:text-xs text-stone-500 font-medium mt-0.5">
-            Panduan cerdas pilah sampah & wawasan ramah lingkungan
-          </p>
-        </div>
-        <button
-          onClick={onBack}
-          aria-label="Kembali"
-          className="w-10 h-10 rounded-2xl bg-white hover:bg-stone-100 text-stone-700 flex items-center justify-center shadow-xs border border-stone-200 transition-all cursor-pointer active:scale-95 shrink-0"
-          title="Kembali"
-        >
-          <ArrowLeft size={18} />
-        </button>
-      </header>
-
-      {/* Search Bar */}
-      <div className="relative mb-4">
-        <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Cari artikel atau topik daur ulang..."
-          className="w-full pl-10 pr-9 py-2.5 bg-white border border-stone-200/90 rounded-2xl text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all shadow-xs"
-        />
-        {searchQuery && (
-          <button
-            onClick={() => setSearchQuery('')}
-            aria-label="Hapus pencarian artikel"
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 p-0.5 cursor-pointer"
-          >
-            <X size={14} />
-          </button>
-        )}
-      </div>
-
-      {loadingArticles ? (
-        <div className={isDesktop ? "grid grid-cols-1 md:grid-cols-2 gap-5" : "flex flex-col gap-3.5"}>
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="bg-white rounded-3xl border border-stone-200/80 p-5 space-y-3">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 skeleton-shimmer shrink-0" />
-                <div className="flex-1 space-y-2">
-                  <div className="h-3 w-24 skeleton-shimmer" />
-                  <div className="h-4 w-2/3 skeleton-shimmer" />
-                </div>
-              </div>
-              <div className="h-3 w-full skeleton-shimmer" />
-              <div className="h-3 w-4/5 skeleton-shimmer" />
-            </div>
-          ))}
-        </div>
-      ) : displayArticles.length === 0 ? (
-        <div className="text-center py-16 bg-white rounded-3xl border border-dashed border-stone-200 p-6">
-          <div className="w-12 h-12 rounded-2xl bg-stone-100 text-stone-400 flex items-center justify-center mx-auto mb-3">
-            <BookOpen size={24} />
-          </div>
-          <h4 className="font-bold text-sm text-stone-800">Tidak ada artikel ditemukan</h4>
-          <p className="text-xs text-stone-400 mt-1">Coba kata kunci pencarian yang lain.</p>
-        </div>
-      ) : (
-        <div className={isDesktop ? "grid grid-cols-1 md:grid-cols-2 gap-5" : "flex flex-col gap-3.5"}>
-          {displayArticles.map((article) => {
-            const iconComp = IconMap[article.icon] || BookOpen;
-            const isPdf = article.contentType === 'pdf';
-
-            return (
-              <motion.div
-                key={article.id}
-                whileHover={isDesktop ? { y: -3, scale: 1.01 } : {}}
-                whileTap={{ scale: 0.98 }}
-                onClick={() => onSelectArticle(article)}
-                className={`bg-white rounded-3xl border border-stone-200/80 hover:border-emerald-400 shadow-xs hover:shadow-lg transition-all cursor-pointer group flex flex-col justify-between ${isDesktop ? 'p-5 min-h-[170px]' : 'p-4 gap-2.5'
-                  }`}
-              >
-                {/* Top Section: Header & Content */}
-                <div className="flex flex-col gap-3">
-                  {/* Header row: Icon, Category Badges & Chevron */}
-                  <div className="flex items-center justify-between gap-3 w-full">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100 group-hover:scale-105 group-hover:bg-emerald-100/60 transition-all">
-                        {React.createElement(iconComp, { size: 20, className: `text-${article.color || 'emerald'}-600` })}
-                      </div>
-                      <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                        {isPdf && (
-                          <span className="text-[10px] font-black uppercase tracking-wider text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200">
-                            PDF
-                          </span>
-                        )}
-                        <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                          {article.category || 'Lingkungan'}
-                        </span>
-                        <span className="text-[10px] font-medium text-stone-500 bg-stone-100 px-2 py-0.5 rounded-md flex items-center gap-1">
-                          <Clock size={11} className="text-stone-400" />
-                          <span>{article.readTime}</span>
-                        </span>
-                      </div>
-                    </div>
-                    <ChevronRight size={18} className="text-stone-300 group-hover:text-emerald-600 group-hover:translate-x-0.5 transition-all shrink-0" />
-                  </div>
-
-                  {/* Title & Excerpt */}
-                  <div className="min-w-0">
-                    <h4 className="font-bold text-stone-900 text-sm sm:text-base leading-snug group-hover:text-emerald-700 transition-colors line-clamp-2">
-                      {article.title}
-                    </h4>
-                    <p className="text-xs text-stone-500 line-clamp-2 leading-relaxed mt-1">
-                      {article.excerpt}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Footer: Author & Baca Selengkapnya */}
-                <div className="mt-3 pt-3 border-t border-stone-100 flex items-center justify-between text-xs text-stone-400">
-                  <div className="flex items-center gap-1.5 min-w-0 flex-1 pr-2">
-                    <User size={12} className="text-stone-400 shrink-0" />
-                    <span className="font-medium text-stone-600 truncate max-w-[220px]">
-                      {article.author || 'Tim Edukasi'}
-                    </span>
-                  </div>
-                  <span className="text-xs font-bold text-emerald-600 group-hover:text-emerald-700 group-hover:underline shrink-0">
-                    Baca Selengkapnya →
-                  </span>
-                </div>
-              </motion.div>
-            );
-          })}
-        </div>
-      )}
-    </motion.div>
-  );
-};
+// Legacy EducationList replaced by lazy-loaded AcademyHub (src/components/academy/AcademyHub.tsx)
 
 // Helper untuk menghilangkan pesan notifikasi duplikat/spam
 const deduplicateNotifications = (notifs: NotificationItem[]): NotificationItem[] => {
@@ -998,6 +830,7 @@ const UserDashboard = ({
   onShowUserDeposit,
   onOpenLeaderboard,
   onOpenAchievements,
+  onOpenAcademy,
   onOpenEVoucher,
   isDesktop = false
 }: {
@@ -1013,6 +846,7 @@ const UserDashboard = ({
   onShowUserDeposit?: () => void;
   onOpenLeaderboard?: () => void;
   onOpenAchievements?: () => void;
+  onOpenAcademy?: () => void;
   onOpenEVoucher?: (
     claim: ClaimHistoryItem,
     meta?: { status: string; usedAt?: string; issuedAt?: string; expiredAt?: string }
@@ -1406,6 +1240,13 @@ const UserDashboard = ({
         onOpenAchievements={onOpenAchievements || (() => { })}
         onOpenLeaderboard={onOpenLeaderboard || (() => { })}
         isDesktop={isDesktop}
+      />
+
+      {/* 3b. Lencana Pusat Edukasi (NeuroCycle Academy Badges) */}
+      <AcademyBadgesCard
+        userId={userData.uid}
+        isDesktop={isDesktop}
+        onOpenAcademy={onOpenAcademy || (() => { })}
       />
 
       {/* 4. Riwayat & Transaksi (Full-Width Modern Card) */}
@@ -2059,7 +1900,7 @@ const BottomNav = ({ active, onChange, onScan }: { active: AppState, onChange: (
   ];
 
   return (
-    <div className="fixed bottom-5 left-0 right-0 max-w-md mx-auto px-4 pointer-events-none z-80">
+    <div className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-0 right-0 max-w-md mx-auto px-4 pointer-events-none z-80">
       <div className="w-full h-20 bg-stone-900/95 backdrop-blur-2xl rounded-4xl border border-white/10 shadow-2xl pointer-events-auto flex items-center justify-between px-2">
         {tabs.map((tab) => {
           const isActive = active === tab.id;
@@ -4565,6 +4406,8 @@ export default function App() {
   });
   const [progressMsg, setProgressMsg] = useState('Menganalisis gambar...');
   const [selectedArticle, setSelectedArticle] = useState<any>(null);
+  const [selectedAcademyTrack, setSelectedAcademyTrack] = useState<AcademyTrack | null>(null);
+  const [academyTracksCache, setAcademyTracksCache] = useState<AcademyTrack[]>(() => buildAcademyTracks([]));
   const [showRewardModal, setShowRewardModal] = useState<{ total: number, bonus: number } | null>(null);
   const [showNotifications, setShowNotifications] = useState(false);
   const [depositApprovalAlert, setDepositApprovalAlert] = useState<NotificationItem | null>(null);
@@ -6495,23 +6338,27 @@ export default function App() {
               </button>
             </div>
             <div className="grid gap-3">
-              {EDUCATIONAL_ARTICLES.slice(0, 3).map((article) => (
+              {SEED_ACADEMY_MODULES.slice(0, 3).map((article) => (
                 <div
                   key={article.id}
                   className="bg-white p-4 rounded-3xl shadow-sm border border-stone-100 flex items-center gap-4 cursor-pointer hover:bg-stone-50 transition-colors"
                   onClick={() => {
+                    const tracks = academyTracksCache.length > 0 ? academyTracksCache : buildAcademyTracks([]);
+                    const matchedTrack = tracks.find((t) => t.id === article.trackId) || tracks[0];
                     setSelectedArticle(article);
+                    setSelectedAcademyTrack(matchedTrack);
+                    setAcademyTracksCache(tracks);
                     setState('education_detail');
                   }}
                 >
-                  <div className={`w-12 h-12 bg-stone-50 rounded-2xl flex items-center justify-center shrink-0`}>
-                    {IconMap[article.icon] && React.createElement(IconMap[article.icon], { className: `text-${article.color}-500` })}
+                  <div className="w-12 h-12 bg-emerald-50 rounded-2xl flex items-center justify-center shrink-0">
+                    {IconMap[article.icon] && React.createElement(IconMap[article.icon], { className: 'text-emerald-600' })}
                   </div>
-                  <div className="flex-1">
-                    <h4 className="font-bold text-stone-800 text-sm mb-0.5">{article.title}</h4>
+                  <div className="flex-1 min-w-0">
+                    <h4 className="font-bold text-stone-800 text-sm mb-0.5 truncate">{article.title}</h4>
                     <p className="text-[10px] text-stone-400 line-clamp-1">{article.excerpt}</p>
                   </div>
-                  <ChevronRight size={16} className="text-stone-300" />
+                  <ChevronRight size={16} className="text-stone-300 shrink-0" />
                 </div>
               ))}
             </div>
@@ -6533,143 +6380,80 @@ export default function App() {
         )}
 
         {state === 'education_list' && (
-          <EducationList
-            isDesktop={isDesktop}
-            onBack={() => {
-              // Jika dari misi, kembali ke misi
-              if (missionArticleContext) {
-                setState('daily_missions');
-              } else {
-                setState('main');
+          <Suspense fallback={<LazyFallback />}>
+            <AcademyHub
+              userId={user?.uid || userData.uid || 'guest'}
+              isDesktop={isDesktop}
+              missionBanner={
+                missionArticleContext
+                  ? {
+                      title: missionArticleContext.mission.title,
+                      current: missionArticleContext.progress.current,
+                      target: missionArticleContext.progress.target,
+                      minReadMinutes: missionArticleContext.mission.minReadMinutes,
+                    }
+                  : null
               }
-            }}
-            onSelectArticle={(article) => {
-              setSelectedArticle(article);
-              setState('education_detail');
-            }}
-          />
+              onBack={() => {
+                if (missionArticleContext) {
+                  setState('daily_missions');
+                } else {
+                  setState('main');
+                }
+              }}
+              onOpenModule={(mod, track, allTracks) => {
+                setSelectedArticle(mod);
+                setSelectedAcademyTrack(track);
+                setAcademyTracksCache(allTracks);
+                setState('education_detail');
+              }}
+            />
+          </Suspense>
         )}
 
         {state === 'education_detail' && selectedArticle && (
-          <motion.div
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            className="fixed inset-0 bg-stone-50 z-70 overflow-y-auto"
-          >
-            <div className="bg-white/80 backdrop-blur-md sticky top-0 z-10 border-b border-stone-100">
-              <div className="max-w-4xl mx-auto p-4 sm:p-6 flex items-center justify-between">
-                <button
-                  onClick={() => {
-                    setState('education_list');
-                  }}
-                  className="p-3 bg-stone-100 rounded-2xl text-stone-600 hover:bg-stone-200 transition-colors cursor-pointer"
-                >
-                  <ArrowLeft size={20} />
-                </button>
-                <h2 className="text-lg font-display font-bold text-stone-800">Detail Edukasi</h2>
-                {/* Badge misi jika dari misi */}
-                {missionArticleContext ? (
-                  <div className="px-3 py-1.5 bg-purple-100 rounded-xl">
-                    <p className="text-[10px] font-black text-purple-600 uppercase tracking-widest">Misi Aktif</p>
-                  </div>
-                ) : <div className="w-10" />}
-              </div>
-            </div>
-
-            <div className="max-w-4xl mx-auto p-4 sm:p-6 pb-32">
-              <div className="flex items-center gap-4 mb-8">
-                <div className="w-16 h-16 bg-white rounded-3xl shadow-sm flex items-center justify-center border border-stone-100">
-                  {IconMap[selectedArticle.icon] && React.createElement(IconMap[selectedArticle.icon], { size: 32, className: `text-${selectedArticle.color}-500` })}
-                </div>
-                <div>
-                  <h1 className="text-2xl font-display font-bold text-stone-800 leading-tight">{selectedArticle.title}</h1>
-                  <div className="flex items-center gap-3 mt-1">
-                    <span className="text-[10px] font-bold text-stone-400 uppercase tracking-widest">{selectedArticle.author}</span>
-                    <span className="w-1 h-1 bg-stone-300 rounded-full" />
-                    <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-widest">{selectedArticle.readTime} Baca</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* PDF viewer atau konten teks */}
-              {selectedArticle.contentType === 'pdf' && selectedArticle.pdfUrl ? (
-                <div className="space-y-4">
-                  {selectedArticle.thumbnailUrl && (
-                    <div className="rounded-4xl overflow-hidden border border-stone-100 shadow-sm">
-                      <img src={selectedArticle.thumbnailUrl} alt={selectedArticle.title} className="w-full object-cover max-h-48" />
-                    </div>
-                  )}
-                  {selectedArticle.excerpt && (
-                    <div className="bg-white rounded-3xl p-5 border border-stone-100 shadow-sm">
-                      <p className="text-stone-600 text-sm leading-relaxed italic">{selectedArticle.excerpt}</p>
-                    </div>
-                  )}
-                  <div className="bg-white rounded-4xl border border-stone-100 shadow-sm overflow-hidden">
-                    <div className="p-4 border-b border-stone-100 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 bg-red-100 rounded-xl flex items-center justify-center">
-                          <BookOpen size={16} className="text-red-600" />
-                        </div>
-                        <span className="text-sm font-bold text-stone-700">Dokumen PDF</span>
-                      </div>
-                      <a href={selectedArticle.pdfUrl} target="_blank" rel="noopener noreferrer"
-                        className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition-colors">
-                        <ChevronRight size={14} /> Buka PDF
-                      </a>
-                    </div>
-                    <iframe src={`${selectedArticle.pdfUrl}#toolbar=0`} className="w-full"
-                      style={{ height: '60vh' }} title={selectedArticle.title} />
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className="bg-white rounded-4xl p-8 shadow-sm border border-stone-100 mb-8">
-                    <div className="prose prose-stone max-w-none">
-                      {(selectedArticle.content || '').split('\n').map((para: string, i: number) => (
-                        <p key={i} className="text-stone-600 leading-relaxed mb-4">
-                          {para.startsWith('**') ? <strong>{para.replace(/\*\*/g, '')}</strong> : para}
-                        </p>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="bg-emerald-600 rounded-4xl p-6 text-white shadow-xl shadow-emerald-200 flex items-start gap-4 mb-4">
-                    <div className="p-3 bg-white/20 rounded-2xl"><BookOpen size={24} /></div>
-                    <div>
-                      <h4 className="font-bold mb-1">Aksi Nyata</h4>
-                      <p className="text-xs text-emerald-100 leading-relaxed">Bagikan informasi ini ke teman-temanmu untuk memberikan dampak yang lebih luas!</p>
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-
-            {/* Tombol Selesai Baca — muncul jika dari misi, dengan countdown timer */}
-            {missionArticleContext && (
-              <ReadingTimer
-                minReadMinutes={missionArticleContext.mission.minReadMinutes || 2}
-                missionTitle={missionArticleContext.mission.title}
-                progressCurrent={missionArticleContext.progress.current}
-                progressTarget={missionArticleContext.progress.target}
-                onFinish={async () => {
-                  const { updateMissionProgress } = await import('./services/missionService');
-                  const p = missionArticleContext.progress;
-                  const m = missionArticleContext.mission;
-                  const newCurrent = Math.min(p.current + 1, m.target);
-                  const completed = newCurrent >= m.target;
-                  if (user) {
-                    await updateMissionProgress(user.uid, m.id, {
-                      current: newCurrent,
-                      completed,
-                      articlesRead: [...(p.articlesRead || []), selectedArticle.id],
-                    });
-                  }
-                  setMissionArticleContext(null);
-                  setState('daily_missions');
-                }}
-              />
-            )}
-          </motion.div>
+          <Suspense fallback={<LazyFallback />}>
+            <ModuleClassroom
+              userId={user?.uid || userData.uid || 'guest'}
+              isDesktop={isDesktop}
+              initialModule={selectedArticle}
+              track={
+                selectedAcademyTrack ||
+                academyTracksCache.find((t) => t.modules.some((m) => m.id === selectedArticle.id)) ||
+                buildAcademyTracks([])[0]
+              }
+              allTracks={academyTracksCache.length > 0 ? academyTracksCache : buildAcademyTracks([])}
+              missionBadge={Boolean(missionArticleContext)}
+              onBack={() => setState('education_list')}
+              onSelectModule={(mod) => setSelectedArticle(mod)}
+              missionFooter={
+                missionArticleContext ? (
+                  <ReadingTimer
+                    minReadMinutes={missionArticleContext.mission.minReadMinutes || 2}
+                    missionTitle={missionArticleContext.mission.title}
+                    progressCurrent={missionArticleContext.progress.current}
+                    progressTarget={missionArticleContext.progress.target}
+                    onFinish={async () => {
+                      const { updateMissionProgress } = await import('./services/missionService');
+                      const p = missionArticleContext.progress;
+                      const m = missionArticleContext.mission;
+                      const newCurrent = Math.min(p.current + 1, m.target);
+                      const completed = newCurrent >= m.target;
+                      if (user) {
+                        await updateMissionProgress(user.uid, m.id, {
+                          current: newCurrent,
+                          completed,
+                          articlesRead: [...(p.articlesRead || []), selectedArticle.id],
+                        });
+                      }
+                      setMissionArticleContext(null);
+                      setState('daily_missions');
+                    }}
+                  />
+                ) : undefined
+              }
+            />
+          </Suspense>
         )}
 
         {state === 'user_dashboard' && (
@@ -6689,6 +6473,7 @@ export default function App() {
             onShowUserDeposit={() => setShowUserDeposit(true)}
             onOpenLeaderboard={() => setState('leaderboard')}
             onOpenAchievements={() => setShowAchievementModal(true)}
+            onOpenAcademy={() => setState('education_list')}
             onOpenEVoucher={(claim, meta) => {
               if (meta?.status === 'used') {
                 feedback.toast.warning('Voucher ini sudah digunakan dan tidak bisa ditukar lagi ke UMKM.');
@@ -7382,6 +7167,8 @@ export default function App() {
        state !== 'institution_admin_dashboard' && 
        state !== 'partner_dashboard' && 
        state !== 'quiz' && 
+       state !== 'education_detail' && 
+       state !== 'eco_game' && 
        !showPartnerDashboard && 
        !showPartnerOnboard && 
        !showPartnerTx && 

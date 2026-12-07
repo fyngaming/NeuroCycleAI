@@ -58,58 +58,59 @@ export const InstitutionRegisterModal: React.FC<InstitutionRegisterModalProps> =
   };
 
   const inputClass =
-    'w-full bg-stone-800/80 text-white px-4 py-3 rounded-2xl outline-none focus:ring-2 focus:ring-blue-500 border border-stone-700/80 placeholder:text-stone-500 text-sm transition-all';
+    'w-full bg-stone-50 text-stone-900 px-4 py-3 rounded-2xl outline-none focus:bg-white focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 border border-stone-200 placeholder:text-stone-400 text-sm transition-all';
 
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black/75 backdrop-blur-md z-[120] flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 bg-stone-950/55 backdrop-blur-sm z-[120] flex items-center justify-center p-4 overflow-y-auto"
       onClick={onClose}
     >
       <motion.div
         initial={{ scale: 0.95, opacity: 0, y: 15 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
         exit={{ scale: 0.95, opacity: 0, y: 15 }}
-        className="bg-stone-900 border border-stone-800 rounded-[32px] p-6 sm:p-8 w-full max-w-lg shadow-2xl relative my-8"
+        className="bg-white border border-stone-200/90 rounded-[32px] p-6 sm:p-8 w-full max-w-lg shadow-2xl relative my-8"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           onClick={onClose}
-          className="absolute right-5 top-5 p-2 bg-stone-800/80 hover:bg-stone-700 text-stone-400 hover:text-white rounded-xl transition-all"
+          className="absolute right-5 top-5 p-2 bg-stone-100 hover:bg-stone-200 text-stone-500 hover:text-stone-800 rounded-xl transition-all cursor-pointer"
+          aria-label="Tutup modal pendaftaran institusi"
         >
           <X size={18} />
         </button>
 
         {isSuccess ? (
           <div className="text-center py-6">
-            <div className="w-16 h-16 bg-blue-500/10 text-blue-400 border border-blue-500/30 rounded-2xl flex items-center justify-center mx-auto mb-4">
+            <div className="w-16 h-16 bg-emerald-50 text-emerald-600 border border-emerald-200 rounded-2xl flex items-center justify-center mx-auto mb-4">
               <CheckCircle2 size={32} />
             </div>
-            <h3 className="text-xl font-display font-black text-white mb-2">
+            <h3 className="text-xl font-display font-black text-stone-900 mb-2">
               Pendaftaran Berhasil!
             </h3>
-            <p className="text-sm text-stone-400 leading-relaxed max-w-sm mx-auto mb-6">
-              Pengajuan institusi <span className="text-blue-400 font-semibold">{name}</span> telah
+            <p className="text-sm text-stone-600 leading-relaxed max-w-sm mx-auto mb-6">
+              Pengajuan institusi <span className="text-emerald-700 font-bold">{name}</span> telah
               diterima dan akan diverifikasi oleh Super Admin. Setelah disetujui, Anda dapat langsung login.
             </p>
             <button
               onClick={onClose}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3.5 px-6 rounded-2xl transition-all shadow-lg shadow-blue-900/30"
+              className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold py-3.5 px-6 rounded-2xl transition-all shadow-lg shadow-emerald-600/20 cursor-pointer"
             >
               Kembali
             </button>
           </div>
         ) : (
           <div>
-            <div className="flex items-center gap-3 mb-5">
-              <div className="w-11 h-11 bg-blue-500/10 text-blue-400 border border-blue-500/20 rounded-2xl flex items-center justify-center">
+            <div className="flex items-center gap-3 mb-5 pr-8">
+              <div className="w-11 h-11 bg-emerald-50 text-emerald-600 border border-emerald-200 rounded-2xl flex items-center justify-center shrink-0">
                 <Building2 size={22} />
               </div>
               <div>
-                <h3 className="text-lg font-display font-black text-white">Daftar Institusi Baru</h3>
-                <p className="text-xs text-stone-400">Integrasikan sekolah atau instansi Anda ke NeuroCycle</p>
+                <h3 className="text-lg font-display font-black text-stone-900">Daftar Institusi Baru</h3>
+                <p className="text-xs text-stone-500">Integrasikan sekolah atau instansi Anda ke NeuroCycle</p>
               </div>
             </div>
 
@@ -202,16 +203,16 @@ export const InstitutionRegisterModal: React.FC<InstitutionRegisterModalProps> =
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-300"
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
                   >
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
               </div>
 
-              <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3 flex items-start gap-2.5">
-                <AlertCircle size={16} className="text-amber-400 shrink-0 mt-0.5" />
-                <p className="text-[11px] text-amber-300/90 leading-relaxed">
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 flex items-start gap-2.5">
+                <AlertCircle size={16} className="text-amber-600 shrink-0 mt-0.5" />
+                <p className="text-[11px] text-amber-800 leading-relaxed">
                   Pengajuan akun akan diverifikasi Super Admin untuk memastikan keaslian institusi sebelum dapat digunakan.
                 </p>
               </div>
@@ -219,7 +220,7 @@ export const InstitutionRegisterModal: React.FC<InstitutionRegisterModalProps> =
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold py-3.5 rounded-2xl shadow-lg shadow-blue-900/30 flex items-center justify-center gap-2 active:scale-98 transition-all mt-4"
+                className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 text-white font-bold py-3.5 rounded-2xl shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 active:scale-98 transition-all mt-4 cursor-pointer"
               >
                 {submitting ? (
                   <>

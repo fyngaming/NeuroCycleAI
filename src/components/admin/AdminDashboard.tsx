@@ -90,8 +90,21 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
   const [selectedPhotoPreview, setSelectedPhotoPreview] = useState<{ image: string; user: string; title: string; date?: string } | null>(null);
   const [firestoreArticles, setFirestoreArticles] = useState<any[]>([]);
   const [articleForm, setArticleForm] = useState({
-    title: '', excerpt: '', author: '', readTime: '3 min',
-    icon: 'Recycle', color: 'emerald', isPublished: true, pdfUrl: '',
+    title: '',
+    excerpt: '',
+    content: '',
+    contentType: 'pdf' as 'pdf' | 'text',
+    trackId: 'track-komunitas-pdf',
+    trackLevel: 'Pemula' as 'Pemula' | 'Menengah' | 'Lanjutan',
+    moduleOrder: 4,
+    tips: '',
+    youtubeUrl: '',
+    author: '',
+    readTime: '3 mnt',
+    icon: 'Recycle',
+    color: 'emerald',
+    isPublished: true,
+    pdfUrl: '',
   });
   const [articleThumbFile, setArticleThumbFile] = useState<File | null>(null);
   const [savingArticle, setSavingArticle] = useState(false);
@@ -1426,7 +1439,7 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
               icon: Sparkles,
               tabs: [
                 { id: 'missions', label: 'Kelola Misi', icon: Sparkles },
-                { id: 'articles', label: 'Artikel Edukasi', icon: BookOpen },
+                { id: 'articles', label: 'Modul Edukasi', icon: BookOpen },
                 { id: 'rewards', label: 'Kelola Reward', icon: Gift },
                 { id: 'leaderboard_rewards', label: 'Reward Leaderboard', icon: Trophy },
               ]
@@ -3920,21 +3933,89 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                 exit={{ opacity: 0, x: -20 }}
                 className="space-y-8"
               >
-                {/* Form Tambah Artikel */}
+                {/* Form Tambah Modul Edukasi */}
                 <div className="bg-white rounded-[48px] border border-stone-100 shadow-xl p-10">
                   <h3 className="text-xl font-display font-bold text-stone-900 mb-8 flex items-center gap-3">
                     <div className="w-10 h-10 bg-blue-100 rounded-2xl flex items-center justify-center text-blue-600">
                       <BookOpen size={20} />
                     </div>
-                    Tambah Artikel Edukasi
+                    Tambah Modul Edukasi
                   </h3>
                   <div className="grid grid-cols-2 gap-6">
+                    {/* Tipe Konten: Teks Modul vs PDF Google Drive */}
                     <div className="col-span-2">
-                      <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-2">Judul Artikel</label>
+                      <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-2">Tipe Konten Modul</label>
+                      <div className="grid grid-cols-2 gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setArticleForm(p => ({ ...p, contentType: 'text' }))}
+                          className={`py-3.5 px-4 rounded-2xl border-2 text-xs font-black transition-all cursor-pointer ${
+                            articleForm.contentType === 'text'
+                              ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
+                              : 'bg-stone-50 border-stone-200 text-stone-500 hover:border-stone-300'
+                          }`}
+                        >
+                          Teks Modul Terstruktur
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setArticleForm(p => ({ ...p, contentType: 'pdf' }))}
+                          className={`py-3.5 px-4 rounded-2xl border-2 text-xs font-black transition-all cursor-pointer ${
+                            articleForm.contentType === 'pdf'
+                              ? 'bg-blue-50 border-blue-500 text-blue-800'
+                              : 'bg-stone-50 border-stone-200 text-stone-500 hover:border-stone-300'
+                          }`}
+                        >
+                          PDF Google Drive
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Kelas / Track & Level */}
+                    <div>
+                      <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-2">Kelas / Track</label>
+                      <select
+                        value={articleForm.trackId}
+                        onChange={e => setArticleForm(p => ({ ...p, trackId: e.target.value }))}
+                        className="w-full px-5 py-4 bg-stone-50 border border-stone-200 rounded-2xl font-bold text-stone-800 outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                      >
+                        <option value="track-dasar-pilah">Kelas 1: Dasar Pilah Sampah &amp; Kode Plastik</option>
+                        <option value="track-organik-zerowaste">Kelas 2: Pengolahan Organik &amp; Zero-Waste</option>
+                        <option value="track-b3-sirkular">Kelas 3: Limbah B3 &amp; Ekonomi Sirkular</option>
+                        <option value="track-komunitas-pdf">Materi Tambahan &amp; Dokumen PDF</option>
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-2">Level</label>
+                        <select
+                          value={articleForm.trackLevel}
+                          onChange={e => setArticleForm(p => ({ ...p, trackLevel: e.target.value as 'Pemula' | 'Menengah' | 'Lanjutan' }))}
+                          className="w-full px-4 py-4 bg-stone-50 border border-stone-200 rounded-2xl font-bold text-stone-800 outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                        >
+                          <option value="Pemula">Pemula</option>
+                          <option value="Menengah">Menengah</option>
+                          <option value="Lanjutan">Lanjutan</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-2">Urutan</label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={articleForm.moduleOrder}
+                          onChange={e => setArticleForm(p => ({ ...p, moduleOrder: Math.max(1, Number(e.target.value) || 1) }))}
+                          className="w-full px-4 py-4 bg-stone-50 border border-stone-200 rounded-2xl font-bold text-stone-800 outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="col-span-2">
+                      <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-2">Judul Modul</label>
                       <input
                         value={articleForm.title}
                         onChange={e => setArticleForm(p => ({ ...p, title: e.target.value }))}
-                        placeholder="cth: Bahaya Sampah Plastik di Laut"
+                        placeholder="cth: Cara Memilah Botol PET Sebelum Disetor"
                         className="w-full px-5 py-4 bg-stone-50 border border-stone-200 rounded-2xl font-bold text-stone-800 outline-none focus:ring-2 focus:ring-blue-500"
                       />
                     </div>
@@ -3943,47 +4024,79 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                       <input
                         value={articleForm.excerpt}
                         onChange={e => setArticleForm(p => ({ ...p, excerpt: e.target.value }))}
-                        placeholder="Deskripsi singkat artikel..."
+                        placeholder="Deskripsi singkat modul..."
                         className="w-full px-5 py-4 bg-stone-50 border border-stone-200 rounded-2xl font-medium text-stone-700 outline-none focus:ring-2 focus:ring-blue-500"
                       />
                     </div>
 
-                    {/* Input URL PDF Google Drive */}
-                    <div className="col-span-2">
-                      <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-2">URL PDF Google Drive <span className="text-red-400">*</span></label>
-                      <div className="flex items-center gap-3 bg-stone-50 border-2 border-stone-200 rounded-2xl px-5 py-4 focus-within:border-blue-400 transition-colors">
-                        <BookOpen size={20} className="text-stone-400 shrink-0" />
-                        <input
-                          value={articleForm.pdfUrl}
-                          onChange={e => setArticleForm(p => ({ ...p, pdfUrl: e.target.value }))}
-                          placeholder="https://drive.google.com/file/d/..."
-                          className="flex-1 bg-transparent outline-none font-medium text-stone-700 placeholder:text-stone-300 text-sm"
+                    {articleForm.contentType === 'text' ? (
+                      <div className="col-span-2">
+                        <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-2">Isi Materi Modul <span className="text-red-400">*</span></label>
+                        <textarea
+                          rows={6}
+                          value={articleForm.content}
+                          onChange={e => setArticleForm(p => ({ ...p, content: e.target.value }))}
+                          placeholder="Tulis materi di sini. Gunakan **teks tebal** untuk poin penting dan baris diawali '- ' untuk daftar."
+                          className="w-full px-5 py-4 bg-stone-50 border border-stone-200 rounded-2xl font-medium text-stone-700 outline-none focus:ring-2 focus:ring-emerald-500 text-sm leading-relaxed"
                         />
-                        {articleForm.pdfUrl && (
-                          <button type="button" onClick={() => setArticleForm(p => ({ ...p, pdfUrl: '' }))}
-                            className="p-1.5 bg-red-50 text-red-400 rounded-lg hover:bg-red-100">
-                            <X size={14} />
-                          </button>
+                      </div>
+                    ) : (
+                      /* Input URL PDF Google Drive */
+                      <div className="col-span-2">
+                        <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-2">URL PDF Google Drive <span className="text-red-400">*</span></label>
+                        <div className="flex items-center gap-3 bg-stone-50 border-2 border-stone-200 rounded-2xl px-5 py-4 focus-within:border-blue-400 transition-colors">
+                          <BookOpen size={20} className="text-stone-400 shrink-0" />
+                          <input
+                            value={articleForm.pdfUrl}
+                            onChange={e => setArticleForm(p => ({ ...p, pdfUrl: e.target.value }))}
+                            placeholder="https://drive.google.com/file/d/..."
+                            className="flex-1 bg-transparent outline-none font-medium text-stone-700 placeholder:text-stone-300 text-sm"
+                          />
+                          {articleForm.pdfUrl && (
+                            <button type="button" onClick={() => setArticleForm(p => ({ ...p, pdfUrl: '' }))}
+                              className="p-1.5 bg-red-50 text-red-400 rounded-lg hover:bg-red-100">
+                              <X size={14} />
+                            </button>
+                          )}
+                        </div>
+                        {/* Panduan Google Drive */}
+                        <div className="mt-3 p-4 bg-blue-50 rounded-2xl border border-blue-100 space-y-1.5">
+                          <p className="text-[10px] font-black text-blue-700 uppercase tracking-widest">Cara dapat link Google Drive:</p>
+                          <ol className="text-[10px] text-blue-600 space-y-1 list-decimal list-inside leading-relaxed">
+                            <li>Upload PDF ke Google Drive</li>
+                            <li>Klik kanan file → <strong>Share</strong></li>
+                            <li>Ubah akses ke <strong>"Anyone with the link"</strong></li>
+                            <li>Klik <strong>Copy link</strong> → paste di sini</li>
+                          </ol>
+                          <p className="text-[10px] text-blue-500 mt-2">Format: <span className="font-mono">https://drive.google.com/file/d/ID_FILE/view</span></p>
+                        </div>
+                        {/* Preview link jika valid */}
+                        {articleForm.pdfUrl.includes('drive.google.com') && (
+                          <div className="mt-2 flex items-center gap-2 p-3 bg-emerald-50 rounded-xl border border-emerald-100">
+                            <CheckCircle size={14} className="text-emerald-600 shrink-0" />
+                            <p className="text-[10px] font-bold text-emerald-700">Link Google Drive terdeteksi ✓</p>
+                          </div>
                         )}
                       </div>
-                      {/* Panduan Google Drive */}
-                      <div className="mt-3 p-4 bg-blue-50 rounded-2xl border border-blue-100 space-y-1.5">
-                        <p className="text-[10px] font-black text-blue-700 uppercase tracking-widest">Cara dapat link Google Drive:</p>
-                        <ol className="text-[10px] text-blue-600 space-y-1 list-decimal list-inside leading-relaxed">
-                          <li>Upload PDF ke Google Drive</li>
-                          <li>Klik kanan file → <strong>Share</strong></li>
-                          <li>Ubah akses ke <strong>"Anyone with the link"</strong></li>
-                          <li>Klik <strong>Copy link</strong> → paste di sini</li>
-                        </ol>
-                        <p className="text-[10px] text-blue-500 mt-2">Format: <span className="font-mono">https://drive.google.com/file/d/ID_FILE/view</span></p>
-                      </div>
-                      {/* Preview link jika valid */}
-                      {articleForm.pdfUrl.includes('drive.google.com') && (
-                        <div className="mt-2 flex items-center gap-2 p-3 bg-emerald-50 rounded-xl border border-emerald-100">
-                          <CheckCircle size={14} className="text-emerald-600 shrink-0" />
-                          <p className="text-[10px] font-bold text-emerald-700">Link Google Drive terdeteksi ✓</p>
-                        </div>
-                      )}
+                    )}
+
+                    <div className="col-span-2">
+                      <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-2">Tips Praktis di Rumah (Opsional)</label>
+                      <input
+                        value={articleForm.tips}
+                        onChange={e => setArticleForm(p => ({ ...p, tips: e.target.value }))}
+                        placeholder="cth: Bilas dan keringkan botol plastik sebelum disetor ke Bank Sampah."
+                        className="w-full px-5 py-4 bg-stone-50 border border-stone-200 rounded-2xl font-medium text-stone-700 outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+                    <div className="col-span-2">
+                      <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-2">URL Video YouTube Edukasi (Opsional)</label>
+                      <input
+                        value={articleForm.youtubeUrl}
+                        onChange={e => setArticleForm(p => ({ ...p, youtubeUrl: e.target.value }))}
+                        placeholder="cth: https://www.youtube.com/watch?v=4ExqoNCyNbc"
+                        className="w-full px-5 py-4 bg-stone-50 border border-stone-200 rounded-2xl font-medium text-stone-700 outline-none focus:ring-2 focus:ring-blue-500"
+                      />
                     </div>
 
                     <div>
@@ -4054,43 +4167,86 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                     </div>
                   </div>
                   <button
-                    disabled={savingArticle || !articleForm.title.trim() || !articleForm.pdfUrl.trim()}
+                    disabled={
+                      savingArticle ||
+                      !articleForm.title.trim() ||
+                      (articleForm.contentType === 'pdf' ? !articleForm.pdfUrl.trim() : !articleForm.content.trim())
+                    }
                     onClick={async () => {
-                      if (!articleForm.pdfUrl.trim()) { feedback.toast.warning('Masukkan URL PDF Google Drive terlebih dahulu!'); return; }
+                      if (articleForm.contentType === 'pdf' && !articleForm.pdfUrl.trim()) {
+                        feedback.toast.warning('Masukkan URL PDF Google Drive terlebih dahulu!');
+                        return;
+                      }
+                      if (articleForm.contentType === 'text' && !articleForm.content.trim()) {
+                        feedback.toast.warning('Masukkan isi materi modul terlebih dahulu!');
+                        return;
+                      }
                       setSavingArticle(true);
                       try {
                         const { uploadArticle } = await import('../../services/missionService');
-                        // Konversi link Google Drive ke embed URL
                         let pdfUrl = articleForm.pdfUrl.trim();
-                        const match = pdfUrl.match(/\/d\/([a-zA-Z0-9_-]+)/);
-                        if (match) {
-                          pdfUrl = `https://drive.google.com/file/d/${match[1]}/preview`;
+                        if (articleForm.contentType === 'pdf') {
+                          const match = pdfUrl.match(/\/d\/([a-zA-Z0-9_-]+)/);
+                          if (match) {
+                            pdfUrl = `https://drive.google.com/file/d/${match[1]}/preview`;
+                          }
+                        }
+                        let videoObj: { title: string; channel: string; youtubeId: string; duration: string } | undefined;
+                        const ytMatch = articleForm.youtubeUrl.trim().match(/(?:v=|youtu\.be\/|embed\/)([a-zA-Z0-9_-]{11})/);
+                        if (ytMatch) {
+                          videoObj = {
+                            title: `Video Pendukung: ${articleForm.title}`,
+                            channel: articleForm.author || 'YouTube Edukasi',
+                            youtubeId: ytMatch[1],
+                            duration: 'Video',
+                          };
                         }
                         await uploadArticle({
                           title: articleForm.title,
                           excerpt: articleForm.excerpt,
-                          content: '',
-                          author: articleForm.author || 'Admin NeuroCycle',
+                          content: articleForm.contentType === 'text' ? articleForm.content : '',
+                          author: articleForm.author || 'Tim Edukasi NeuroCycle',
                           readTime: articleForm.readTime,
                           icon: articleForm.icon,
                           color: articleForm.color,
                           isPublished: articleForm.isPublished,
-                          contentType: 'pdf',
-                          pdfUrl,
+                          contentType: articleForm.contentType,
+                          ...(articleForm.contentType === 'pdf' ? { pdfUrl } : {}),
+                          trackId: articleForm.trackId,
+                          trackLevel: articleForm.trackLevel,
+                          moduleOrder: articleForm.moduleOrder,
+                          ...(articleForm.tips.trim() ? { tips: articleForm.tips.trim() } : {}),
+                          ...(videoObj ? { video: videoObj } : {}),
                           createdAt: new Date().toISOString(),
                         });
-                        setArticleForm({ title: '', excerpt: '', author: '', readTime: '3 min', icon: 'Recycle', color: 'emerald', isPublished: true, pdfUrl: '' });
-                        feedback.toast.success('Artikel berhasil disimpan!');
+                        setArticleForm({
+                          title: '',
+                          excerpt: '',
+                          content: '',
+                          contentType: 'pdf',
+                          trackId: 'track-komunitas-pdf',
+                          trackLevel: 'Pemula',
+                          moduleOrder: 4,
+                          tips: '',
+                          youtubeUrl: '',
+                          author: '',
+                          readTime: '3 mnt',
+                          icon: 'Recycle',
+                          color: 'emerald',
+                          isPublished: true,
+                          pdfUrl: '',
+                        });
+                        feedback.toast.success('Modul edukasi berhasil disimpan!');
                       } catch (e) {
                         console.error(e);
-                        feedback.toast.error('Gagal menyimpan artikel.');
+                        feedback.toast.error('Gagal menyimpan modul edukasi.');
                       } finally {
                         setSavingArticle(false);
                       }
                     }}
                     className="mt-8 w-full py-5 bg-blue-600 text-white rounded-3xl font-black text-sm uppercase tracking-widest hover:bg-blue-700 transition-all shadow-lg shadow-blue-200 disabled:opacity-30 flex items-center justify-center gap-3"
                   >
-                    {savingArticle ? <><Loader2 size={18} className="animate-spin" /> Menyimpan...</> : <><Plus size={18} /> Simpan Artikel</>}
+                    {savingArticle ? <><Loader2 size={18} className="animate-spin" /> Menyimpan...</> : <><Plus size={18} /> Simpan Modul</>}
                   </button>
                 </div>
 
@@ -4113,11 +4269,19 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
                             </div>
                             <div className="min-w-0">
                               <h4 className="font-bold text-stone-800 truncate">{a.title}</h4>
-                              <div className="flex items-center gap-3 mt-1">
+                              <div className="flex items-center gap-2 flex-wrap mt-1">
                                 <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${a.isPublished ? 'bg-emerald-100 text-emerald-700' : 'bg-stone-200 text-stone-500'
                                   }`}>
                                   {a.isPublished ? 'Published' : 'Draft'}
                                 </span>
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">
+                                  {a.contentType === 'text' ? 'Teks' : 'PDF'}
+                                </span>
+                                {a.trackLevel && (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800">
+                                    {a.trackLevel}
+                                  </span>
+                                )}
                                 <span className="text-[10px] text-stone-400 font-bold">{a.author} · {a.readTime}</span>
                               </div>
                             </div>

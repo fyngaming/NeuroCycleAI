@@ -17,7 +17,7 @@ export const ViewModeSwitcher: React.FC<ViewModeSwitcherProps> = ({
 }) => {
   return (
     <div
-      className={`fixed top-3 right-3 sm:top-4 sm:right-4 z-[250] flex items-center bg-white/95 backdrop-blur-xl border border-stone-200/90 shadow-xl shadow-stone-900/10 rounded-full p-1 text-xs select-none ${className}`}
+      className={`hidden md:flex fixed top-3 right-3 sm:top-4 sm:right-4 z-[250] items-center bg-white/95 backdrop-blur-xl border border-stone-200/90 shadow-xl shadow-stone-900/10 rounded-full p-1 text-xs select-none ${className}`}
       title="Ubah Mode Tampilan Aplikasi"
     >
       <div className="flex items-center gap-1">
