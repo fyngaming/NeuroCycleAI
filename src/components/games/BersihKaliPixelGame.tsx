@@ -40,6 +40,7 @@ interface BersihKaliPixelGameProps {
   userId: string;
   userName?: string;
   onBack: () => void;
+  onPointsEarned?: (grantedNp: number) => void;
 }
 
 type BinCategory = 'green' | 'yellow' | 'red';
@@ -439,6 +440,7 @@ export const BersihKaliPixelGame: React.FC<BersihKaliPixelGameProps> = ({
   userId,
   userName,
   onBack,
+  onPointsEarned,
 }) => {
   const gameContainerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -645,6 +647,9 @@ export const BersihKaliPixelGame: React.FC<BersihKaliPixelGameProps> = ({
       collectedCounts: sessionCounts,
     });
     setStats(outcome.stats);
+    if (outcome.estimatedRewardPoints > 0 && onPointsEarned) {
+      onPointsEarned(outcome.estimatedRewardPoints);
+    }
     setWinSummary({
       stage: st,
       score: g.score,
@@ -656,7 +661,7 @@ export const BersihKaliPixelGame: React.FC<BersihKaliPixelGameProps> = ({
       isNewBest: outcome.isNewBestScore,
     });
     setScreen('win');
-  }, [userId]);
+  }, [userId, onPointsEarned]);
 
   const startStage = useCallback(
     (stageNum: 1 | 2 | 3) => {

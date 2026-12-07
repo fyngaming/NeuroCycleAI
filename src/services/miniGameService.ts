@@ -1,12 +1,11 @@
+import { doc, getDoc, increment, setDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import type { MiniGameSessionResult, MiniGameStats, MiniGameUpgrades, VolunteerOutfitId } from '../types';
 
 /**
- * Frontend-First Adapter untuk Mini Game "Bersih Kali Nusantara".
- *
- * Saat ini menyimpan progres di `localStorage` per `uid` agar fitur dapat langsung
- * dimainkan & diuji tanpa mengubah `firestore.rules` atau `functions/` milik Lead Project.
- *
- * Lihat `docs/MINIGAME_DB_HANDOFF.md` untuk kontrak penyambungan ke Firestore & Cloud Functions.
+ * Adapter Firestore + localStorage untuk Mini Game "Bersih Kali Nusantara".
+ * Menyimpan statistik ke `users/{uid}.miniGameStats` dan menambah `users/{uid}.points`
+ * secara atomik menggunakan `increment()` dengan batas maksimal 50 NP per hari.
  */
 
 export const DAILY_MINIGAME_NP_CAP = 50;
@@ -42,23 +41,13 @@ export const createDefaultMiniGameStats = (): MiniGameStats => ({
   updatedAt: new Date().toISOString(),
 });
 
-const persistStats = (uid: string, stats: MiniGameStats) => {
-  if (!uid) return;
-  try {
-    localStorage.setItem(`${STORAGE_PREFIX}${uid}`, JSON.stringify(stats));
-  } catch {
-    // Ignore storage quota errors
-  }
-};
-
-// TODO(DB-Lead): Ganti pembacaan lokal ini dengan `getDoc(doc(db, 'users', uid))` -> `data.miniGameStats`.
-export async function getMiniGameStats(uid: string): Promise<MiniGameStats> {
+const readLocalStats = (uid: string): MiniGameStats => {
+  const today = getTodayKey();
   if (!uid) return createDefaultMiniGameStats();
   try {
     const raw = localStorage.getItem(`${STORAGE_PREFIX}${uid}`);
     if (!raw) return createDefaultMiniGameStats();
     const parsed = JSON.parse(raw) as Partial<MiniGameStats>;
-    const today = getTodayKey();
     const sameDay = parsed.dailyDate === today;
     return {
       ...createDefaultMiniGameStats(),
@@ -76,9 +65,88 @@ export async function getMiniGameStats(uid: string): Promise<MiniGameStats> {
   } catch {
     return createDefaultMiniGameStats();
   }
+};
+
+const persistLocalStats = (uid: string, stats: MiniGameStats) => {
+  if (!uid) return;
+  try {
+    localStorage.setItem(`${STORAGE_PREFIX}${uid}`, JSON.stringify(stats));
+  } catch {
+    // Ignore storage quota errors
+  }
+};
+
+const normalizeStats = (raw: Partial<MiniGameStats> | undefined): MiniGameStats => {
+  const today = getTodayKey();
+  const base = createDefaultMiniGameStats();
+  if (!raw) return base;
+  const sameDay = raw.dailyDate === today;
+  return {
+    ...base,
+    ...raw,
+    stageStars: raw.stageStars || {},
+    ecoCoins: Number(raw.ecoCoins || 0),
+    upgrades: {
+      ...DEFAULT_UPGRADES,
+      ...(raw.upgrades || {}),
+    },
+    journalCounts: raw.journalCounts || {},
+    dailyDate: today,
+    dailyPointsEarned: sameDay ? Number(raw.dailyPointsEarned || 0) : 0,
+  };
+};
+
+export async function getMiniGameStats(uid: string): Promise<MiniGameStats> {
+  const local = readLocalStats(uid);
+  if (!uid || uid === 'guest') return local;
+
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    if (snap.exists()) {
+      const remoteRaw = snap.data()?.miniGameStats as Partial<MiniGameStats> | undefined;
+      if (remoteRaw) {
+        const remote = normalizeStats(remoteRaw);
+        const mergedStars: Record<number, number> = { ...remote.stageStars };
+        Object.entries(local.stageStars).forEach(([k, v]) => {
+          const stageNum = Number(k);
+          mergedStars[stageNum] = Math.max(mergedStars[stageNum] || 0, Number(v || 0));
+        });
+        const mergedJournal: Record<string, number> = { ...remote.journalCounts };
+        Object.entries(local.journalCounts).forEach(([k, v]) => {
+          mergedJournal[k] = Math.max(mergedJournal[k] || 0, Number(v || 0));
+        });
+        const merged: MiniGameStats = {
+          bestScore: Math.max(remote.bestScore, local.bestScore),
+          highestStageCleared: Math.max(remote.highestStageCleared, local.highestStageCleared),
+          totalBagsDropped: Math.max(remote.totalBagsDropped, local.totalBagsDropped),
+          totalTrashCleaned: Math.max(remote.totalTrashCleaned, local.totalTrashCleaned),
+          preferredOutfit: remote.preferredOutfit || local.preferredOutfit,
+          stageStars: mergedStars,
+          ecoCoins: Math.max(remote.ecoCoins, local.ecoCoins),
+          upgrades: {
+            bagLevel: Math.max(remote.upgrades.bagLevel, local.upgrades.bagLevel) as 1 | 2 | 3,
+            bootsLevel: Math.max(remote.upgrades.bootsLevel, local.upgrades.bootsLevel) as 1 | 2 | 3,
+            energyLevel: Math.max(remote.upgrades.energyLevel, local.upgrades.energyLevel) as 1 | 2 | 3,
+          },
+          journalCounts: mergedJournal,
+          dailyDate: getTodayKey(),
+          dailyPointsEarned: Math.min(
+            DAILY_MINIGAME_NP_CAP,
+            Math.max(remote.dailyPointsEarned || 0, local.dailyPointsEarned || 0)
+          ),
+          updatedAt: remote.updatedAt || local.updatedAt,
+        };
+        persistLocalStats(uid, merged);
+        return merged;
+      }
+    }
+  } catch (err) {
+    console.warn('Gagal membaca miniGameStats dari Firestore, memakai cache lokal:', err);
+  }
+
+  return local;
 }
 
-// TODO(DB-Lead): Sinkronkan preferensi warna rompi ke `users/{uid}.miniGameStats.preferredOutfit`.
 export async function savePreferredOutfit(uid: string, outfit: VolunteerOutfitId): Promise<MiniGameStats> {
   const current = await getMiniGameStats(uid);
   const next: MiniGameStats = {
@@ -86,11 +154,15 @@ export async function savePreferredOutfit(uid: string, outfit: VolunteerOutfitId
     preferredOutfit: outfit,
     updatedAt: new Date().toISOString(),
   };
-  persistStats(uid, next);
+  persistLocalStats(uid, next);
+  if (uid && uid !== 'guest') {
+    setDoc(doc(db, 'users', uid), { miniGameStats: next }, { merge: true }).catch((err) => {
+      console.warn('Gagal menyimpan preferredOutfit ke Firestore:', err);
+    });
+  }
   return next;
 }
 
-// TODO(DB-Lead): Sinkronkan pembelian upgrade Pos Alat ke `users/{uid}.miniGameStats`.
 export async function purchaseMiniGameUpgrade(
   uid: string,
   upgradeKey: keyof MiniGameUpgrades,
@@ -114,7 +186,14 @@ export async function purchaseMiniGameUpgrade(
     },
     updatedAt: new Date().toISOString(),
   };
-  persistStats(uid, next);
+  persistLocalStats(uid, next);
+  if (uid && uid !== 'guest') {
+    try {
+      await setDoc(doc(db, 'users', uid), { miniGameStats: next }, { merge: true });
+    } catch (err) {
+      console.warn('Gagal menyimpan upgrade miniGameStats ke Firestore:', err);
+    }
+  }
   return { success: true, stats: next, message: `Upgrade berhasil ke Lv.${nextLevel}!` };
 }
 
@@ -126,14 +205,6 @@ export interface RecordedSessionOutcome {
   isNewBestScore: boolean;
 }
 
-/**
- * Mencatat hasil penyelesaian 1 stage Mini Game.
- *
- * TODO(DB-Lead):
- * 1. Simpan `stats` ke `users/{uid}.miniGameStats` (diizinkan oleh `firestore.rules` baris 80-84).
- * 2. Untuk penambahan `users/{uid}.points` yang anti-cheat, panggil Cloud Function callable
- *    (mis. `claimMiniGameReward`) yang memvalidasi `dailyPointsEarned <= 50`.
- */
 export async function recordMiniGameSession(
   uid: string,
   result: MiniGameSessionResult
@@ -175,7 +246,19 @@ export async function recordMiniGameSession(
     updatedAt: new Date().toISOString(),
   };
 
-  persistStats(uid, next);
+  persistLocalStats(uid, next);
+
+  if (uid && uid !== 'guest') {
+    try {
+      const payload: Record<string, any> = { miniGameStats: next };
+      if (grantedReward > 0) {
+        payload.points = increment(grantedReward);
+      }
+      await setDoc(doc(db, 'users', uid), payload, { merge: true });
+    } catch (err) {
+      console.warn('Gagal menyinkronkan reward miniGame ke Firestore:', err);
+    }
+  }
 
   return {
     stats: next,

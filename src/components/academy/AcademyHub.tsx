@@ -21,6 +21,7 @@ import {
   getUserAcademyProgress,
   parseReadMinutes,
   subscribeAcademyTracks,
+  syncAcademyProgressFromFirestore,
   toggleModuleBookmark,
 } from '../../services/academyService';
 
@@ -82,6 +83,7 @@ export const AcademyHub: React.FC<AcademyHubProps> = ({
 
   useEffect(() => {
     setProgress(getUserAcademyProgress(userId));
+    void syncAcademyProgressFromFirestore(userId, (merged) => setProgress(merged));
   }, [userId]);
 
   useEffect(() => {

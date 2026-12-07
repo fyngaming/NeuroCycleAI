@@ -1,3 +1,5 @@
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import type {
   AcademyBadge,
   AcademyTrack,
@@ -122,7 +124,6 @@ export const getUserAcademyProgress = (uid: string): UserAcademyProgress => {
   }
 };
 
-// TODO(DB-Lead): Sinkronkan penulisan ke Firestore doc `users/{uid}/academy_progress/summary`.
 const saveUserAcademyProgress = (uid: string, progress: UserAcademyProgress): UserAcademyProgress => {
   const next: UserAcademyProgress = { ...progress, updatedAt: new Date().toISOString() };
   try {
@@ -130,7 +131,48 @@ const saveUserAcademyProgress = (uid: string, progress: UserAcademyProgress): Us
   } catch {
     // ignore storage quota errors
   }
+  if (uid && uid !== 'guest') {
+    setDoc(doc(db, 'users', uid, 'academy_progress', 'summary'), next, { merge: true }).catch((err) => {
+      console.warn('Gagal menyinkronkan progres academy ke Firestore:', err);
+    });
+  }
   return next;
+};
+
+export const syncAcademyProgressFromFirestore = async (
+  uid?: string,
+  onUpdate?: (progress: UserAcademyProgress) => void
+): Promise<UserAcademyProgress> => {
+  const local = getUserAcademyProgress(uid || 'guest');
+  if (!uid || uid === 'guest') return local;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'academy_progress', 'summary'));
+    if (!snap.exists()) {
+      if (local.completedModuleIds.length > 0 || local.bookmarkedModuleIds.length > 0) {
+        await setDoc(doc(db, 'users', uid, 'academy_progress', 'summary'), local, { merge: true });
+      }
+      return local;
+    }
+    const remote = snap.data() as Partial<UserAcademyProgress>;
+    const merged: UserAcademyProgress = {
+      completedModuleIds: Array.from(new Set([...(local.completedModuleIds || []), ...(remote.completedModuleIds || [])])),
+      passedQuizModuleIds: Array.from(new Set([...(local.passedQuizModuleIds || []), ...(remote.passedQuizModuleIds || [])])),
+      bookmarkedModuleIds: Array.from(new Set([...(local.bookmarkedModuleIds || []), ...(remote.bookmarkedModuleIds || [])])),
+      earnedBadges: { ...(remote.earnedBadges || {}), ...(local.earnedBadges || {}) },
+      lastModuleId: local.lastModuleId || remote.lastModuleId,
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      localStorage.setItem(getStorageKey(uid), JSON.stringify(merged));
+    } catch {
+      // ignore storage quota errors
+    }
+    if (onUpdate) onUpdate(merged);
+    return merged;
+  } catch (err) {
+    console.warn('Gagal mengambil progres academy dari Firestore:', err);
+    return local;
+  }
 };
 
 export const buildAcademyTracks = (firestoreArticles: Article[] = []): AcademyTrack[] => {

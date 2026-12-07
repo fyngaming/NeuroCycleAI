@@ -29,6 +29,7 @@ import type { AcademyBadge, AcademyTrack, Article, UserAcademyProgress } from '.
 import {
   getUserAcademyProgress,
   markModuleCompleted,
+  syncAcademyProgressFromFirestore,
   toggleModuleBookmark,
 } from '../../services/academyService';
 
@@ -100,6 +101,7 @@ export const ModuleClassroom: React.FC<ModuleClassroomProps> = ({
 
   useEffect(() => {
     setProgress(getUserAcademyProgress(userId));
+    void syncAcademyProgressFromFirestore(userId, (merged) => setProgress(merged));
   }, [userId]);
 
   const completedSet = useMemo(() => new Set(progress.completedModuleIds), [progress.completedModuleIds]);

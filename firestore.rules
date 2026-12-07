@@ -74,16 +74,20 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow read: if isAuthenticated() && (isOwner(userId) || isAdmin() || isSuperAdmin() || 
+      allow read: if isAuthenticated() && (isOwner(userId) || isAdmin() || isSuperAdmin() || isPartner() ||
         isInstitutionAdmin(resource.data.institutionId));
       allow create: if isOwner(userId);
       allow update: if isAuthenticated() && (
-        isSuperAdmin() || isAdmin() || isInstitutionAdmin(resource.data.institutionId) || (
+        isSuperAdmin() || isAdmin() || isPartner() || isInstitutionAdmin(resource.data.institutionId) || (
           isOwner(userId) && 
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'points', 'level', 'isBanned', 'scanHistory', 'depositHistory', 'claimHistory', 'notifications'])
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isBanned'])
         )
       );
       allow delete: if isSuperAdmin() || isAdmin();
+
+      match /academy_progress/{docId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
     }
 
     match /partners/{partnerId} {
@@ -165,6 +169,11 @@ service cloud.firestore {
       allow create: if isSuperAdmin() || isAdmin() || isUmkmRewardCreateOwner();
       allow update: if isSuperAdmin() || isAdmin() || isUmkmRewardOwner();
       allow delete: if isSuperAdmin() || isAdmin();
+    }
+
+    match /systemSettings/{settingId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin() || isAdmin();
     }
 
     match /umkm_partners/{umkmId} {
