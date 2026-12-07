@@ -5269,6 +5269,7 @@ export default function App() {
           <Suspense fallback={<LazyFallback />}>
             <LeaderboardView
               currentUser={userData}
+              isDesktop={isDesktop}
               onBack={() => setState('main')}
               onOpenAchievements={() => setShowAchievementModal(true)}
               onUpdateUserData={(updated) => saveUserData(updated)}

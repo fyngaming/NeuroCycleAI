@@ -36,6 +36,7 @@ import type { UserData, UserBadge, LeaderboardRewardConfig } from '../../types';
 
 interface LeaderboardViewProps {
   currentUser: UserData;
+  isDesktop?: boolean;
   onBack: () => void;
   onOpenAchievements: () => void;
   onUpdateUserData: (newData: UserData) => void;
@@ -60,10 +61,21 @@ const DEFAULT_REWARDS: LeaderboardRewardConfig = {
 
 export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   currentUser,
+  isDesktop = true,
   onBack,
   onOpenAchievements,
   onUpdateUserData
 }) => {
+  const [isNarrowScreen, setIsNarrowScreen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
+  useEffect(() => {
+    const onResize = () => setIsNarrowScreen(window.innerWidth < 640);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const isCompactMobile = !isDesktop || isNarrowScreen;
+
   const [activeCategory, setActiveCategory] = useState<BadgeCategory>('scanner');
   const [timeframe, setTimeframe] = useState<'weekly' | 'all_time'>('weekly');
   const [resetCountdown, setResetCountdown] = useState(getTimeUntilWeeklyReset());
@@ -512,23 +524,23 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
       <div className="absolute top-48 right-10 w-80 h-80 bg-amber-200/25 rounded-full blur-3xl pointer-events-none" />
 
       {/* Header Sticky */}
-      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-xl border-b border-stone-200/80 px-4 sm:px-6 py-4 shadow-xs">
-        <div className="max-w-5xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-3">
+      <header className={`sticky top-0 z-40 bg-white/90 backdrop-blur-xl border-b border-stone-200/80 ${isCompactMobile ? 'px-3.5 py-3' : 'px-6 py-4'} shadow-xs`}>
+        <div className="max-w-5xl mx-auto flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               onClick={onBack}
-              className="w-10 h-10 rounded-2xl bg-stone-100 hover:bg-emerald-50 text-stone-700 hover:text-emerald-700 border border-stone-200/80 flex items-center justify-center transition-all cursor-pointer shadow-xs active:scale-95"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-stone-100 hover:bg-emerald-50 text-stone-700 hover:text-emerald-700 border border-stone-200/80 flex items-center justify-center transition-all cursor-pointer shadow-xs active:scale-95 shrink-0"
               title="Kembali"
             >
               <ArrowLeft size={18} />
             </button>
-            <div>
-              <h2 className="text-xl font-display font-black text-stone-900 flex items-center gap-2">
-                Papan Peringkat <Trophy size={20} className="text-amber-500 fill-amber-400" />
+            <div className="min-w-0">
+              <h2 className={`${isCompactMobile ? 'text-base' : 'text-xl'} font-display font-black text-stone-900 flex items-center gap-1.5 truncate`}>
+                <span className="truncate">Papan Peringkat</span> <Trophy size={isCompactMobile ? 17 : 20} className="text-amber-500 fill-amber-400 shrink-0" />
               </h2>
-              <div className="flex items-center gap-2 mt-0.5">
-                <p className="text-[11px] text-stone-500 font-medium">Prestasi Pemilah Sampah Komunitas</p>
-                <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 shadow-2xs">
+              <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                <p className="text-[11px] text-stone-500 font-medium truncate">Prestasi Pemilah Sampah</p>
+                <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 shadow-2xs shrink-0">
                   <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-ping" />
                   Live Sync
                 </span>
@@ -539,13 +551,13 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           {/* Tombol Medali Utama di Header */}
           <button
             onClick={onOpenAchievements}
-            className="px-4 py-2 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-500 hover:to-yellow-500 text-stone-950 text-xs font-black flex items-center gap-2 shadow-md shadow-amber-400/25 transition-all cursor-pointer active:scale-95 group"
+            className={`${isCompactMobile ? 'px-3 py-2' : 'px-4 py-2'} rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-500 hover:to-yellow-500 text-stone-950 text-xs font-black flex items-center gap-1.5 shadow-md shadow-amber-400/25 transition-all cursor-pointer active:scale-95 group shrink-0`}
             title="Buka Rak Medali Saya"
           >
-            <div className="w-5 h-5 rounded-full bg-white/40 flex items-center justify-center group-hover:rotate-12 transition-transform">
-              <Medal size={14} className="text-stone-950" />
+            <div className="w-5 h-5 rounded-full bg-white/40 flex items-center justify-center group-hover:rotate-12 transition-transform shrink-0">
+              <Medal size={13} className="text-stone-950" />
             </div>
-            <span>Rak Medali</span>
+            <span>{isCompactMobile ? 'Medali' : 'Rak Medali'}</span>
             {myBadgesCount > 0 && (
               <span className="bg-stone-950 text-amber-300 text-[10px] px-1.5 py-0.2 rounded-full font-black">
                 {myBadgesCount}
@@ -557,53 +569,55 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
       <div className="max-w-5xl mx-auto px-4 pt-6 space-y-4 relative z-10">
         {/* Timeframe Switcher (Musim Minggu Ini vs Sepanjang Waktu) */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between bg-white/95 p-2 sm:p-2.5 rounded-3xl border border-stone-200/80 shadow-xs backdrop-blur-sm gap-2.5">
-          <div className="flex items-center gap-1 p-1 bg-stone-100 rounded-2xl w-full sm:w-auto">
+        <div className={`flex ${isCompactMobile ? 'flex-col p-2' : 'flex-row items-center p-2.5'} justify-between bg-white/95 rounded-3xl border border-stone-200/80 shadow-xs backdrop-blur-sm gap-2.5`}>
+          <div className={`flex items-center gap-1 p-1 bg-stone-100 rounded-2xl ${isCompactMobile ? 'w-full' : 'w-auto'}`}>
             <button
               onClick={() => setTimeframe('weekly')}
-              className={`flex-1 sm:flex-initial py-2 px-3.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`${isCompactMobile ? 'flex-1 px-2.5' : 'px-3.5'} py-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 timeframe === 'weekly'
                   ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/25'
                   : 'text-stone-600 hover:text-stone-900'
               }`}
             >
-              <Calendar size={14} />
+              <Calendar size={14} className="shrink-0" />
               <span>Musim Minggu Ini</span>
-              <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ml-1 ${
-                timeframe === 'weekly' ? 'bg-emerald-700/80 text-emerald-100' : 'bg-emerald-100 text-emerald-800'
-              }`}>
-                Reset 7 Hari
-              </span>
+              {!isCompactMobile && (
+                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ml-1 ${
+                  timeframe === 'weekly' ? 'bg-emerald-700/80 text-emerald-100' : 'bg-emerald-100 text-emerald-800'
+                }`}>
+                  Reset 7 Hari
+                </span>
+              )}
             </button>
             <button
               onClick={() => setTimeframe('all_time')}
-              className={`flex-1 sm:flex-initial py-2 px-3.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`${isCompactMobile ? 'flex-1 px-2.5' : 'px-3.5'} py-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 timeframe === 'all_time'
                   ? 'bg-amber-500 text-stone-950 shadow-md shadow-amber-500/25'
                   : 'text-stone-600 hover:text-stone-900'
               }`}
             >
-              <Crown size={14} />
+              <Crown size={14} className="shrink-0" />
               <span>Sepanjang Waktu</span>
             </button>
           </div>
 
           {/* Countdown & Musim Status */}
           {timeframe === 'weekly' ? (
-            <div className="flex items-center justify-between sm:justify-end gap-2 px-3 py-1.5 bg-emerald-50/90 border border-emerald-200/80 rounded-2xl text-emerald-900 text-xs font-bold">
-              <div className="flex items-center gap-1.5">
+            <div className={`flex items-center ${isCompactMobile ? 'justify-between w-full' : 'justify-end'} gap-2 px-3 py-1.5 bg-emerald-50/90 border border-emerald-200/80 rounded-2xl text-emerald-900 text-xs font-bold`}>
+              <div className="flex items-center gap-1.5 min-w-0">
                 <Clock size={14} className="text-emerald-600 animate-pulse shrink-0" />
-                <span className="text-[11px] sm:text-xs">
-                  Reset Musim: <strong className="font-black text-emerald-700">{resetCountdown.formattedString}</strong> lagi
+                <span className="text-[11px] truncate">
+                  Reset: <strong className="font-black text-emerald-700">{resetCountdown.formattedString}</strong>
                 </span>
               </div>
-              <span className="text-[10px] text-emerald-600 font-medium hidden md:inline">
+              <span className="text-[10px] text-emerald-700 font-semibold shrink-0">
                 ({currentSeasonLabel})
               </span>
             </div>
           ) : (
             <div className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-50/80 border border-amber-200/80 rounded-2xl text-amber-900 text-xs font-bold">
-              <Star size={13} className="text-amber-600" />
+              <Star size={13} className="text-amber-600 shrink-0" />
               <span>Rekor Kumulatif Pemilah Sepanjang Masa</span>
             </div>
           )}
@@ -639,21 +653,21 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         </div>
 
         {/* Prize Pool Info Card for Top 3 */}
-        <div className="bg-gradient-to-r from-amber-50 via-yellow-50/80 to-emerald-50 border-2 border-amber-200/80 rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs relative overflow-hidden">
+        <div className={`bg-gradient-to-r from-amber-50 via-yellow-50/80 to-emerald-50 border-2 border-amber-200/80 rounded-3xl ${isCompactMobile ? 'p-4 flex-col items-stretch' : 'p-5 flex-row items-center'} flex justify-between gap-3 shadow-xs relative overflow-hidden`}>
           <div className="absolute top-0 right-0 w-32 h-32 bg-yellow-300/15 rounded-full blur-2xl pointer-events-none" />
 
-          <div className="flex items-center gap-3 relative z-10">
-            <div className="w-12 h-12 rounded-2xl bg-amber-400/20 text-amber-700 flex items-center justify-center shrink-0 border border-amber-300/60 shadow-inner">
-              <Gift size={24} />
+          <div className="flex items-center gap-3 relative z-10 min-w-0">
+            <div className="w-11 h-11 rounded-2xl bg-amber-400/20 text-amber-700 flex items-center justify-center shrink-0 border border-amber-300/60 shadow-inner">
+              <Gift size={22} />
             </div>
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-[10px] text-amber-800 font-black uppercase tracking-wider flex items-center gap-1">
-                <Sparkles size={12} className="text-amber-500 animate-spin" />
-                <span>
-                  {timeframe === 'weekly' ? `Hadiah Musim Minggu Ini (${currentSeasonLabel})` : 'Hadiah Juara Top 3'}
+                <Sparkles size={12} className="text-amber-500 animate-spin shrink-0" />
+                <span className="truncate">
+                  {timeframe === 'weekly' ? `Hadiah Musim (${currentSeasonLabel})` : 'Hadiah Juara Top 3'}
                 </span>
               </p>
-              <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs font-black text-stone-800 mt-1">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-black text-stone-800 mt-1.5">
                 <span className="bg-amber-100 text-amber-900 px-2 py-0.5 rounded-lg border border-amber-300/60">
                   🥇 {categoryPrizes.rank1.toLocaleString()} NP
                 </span>
@@ -669,7 +683,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
           <button
             onClick={onOpenAchievements}
-            className="self-end sm:self-auto text-[11px] font-black text-amber-900 bg-white hover:bg-amber-100/60 px-3.5 py-1.5 rounded-xl border border-amber-300 shadow-xs transition-colors flex items-center gap-1 cursor-pointer shrink-0"
+            className={`${isCompactMobile ? 'w-full justify-center' : 'self-auto'} text-[11px] font-black text-amber-900 bg-white hover:bg-amber-100/60 px-3.5 py-2 rounded-xl border border-amber-300 shadow-xs transition-colors flex items-center gap-1 cursor-pointer shrink-0 relative z-10`}
           >
             <Medal size={13} className="text-amber-600" />
             <span>Lihat Semua Medali</span>
@@ -893,15 +907,21 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
       </div>
 
       {/* Sticky Bottom Bar: "Peringkat Saya" */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-2xl border-t border-stone-200/90 p-4 shadow-2xl">
-        <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-black text-sm border-2 border-emerald-200 shrink-0 shadow-xs">
+      <div
+        className={`fixed bottom-0 z-40 bg-white/95 backdrop-blur-2xl border-t border-stone-200/90 shadow-2xl ${
+          isCompactMobile
+            ? 'left-1/2 -translate-x-1/2 w-full max-w-md p-3 border-x border-stone-200/60'
+            : 'left-0 right-0 p-4'
+        }`}
+      >
+        <div className="max-w-5xl mx-auto flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-black text-xs border-2 border-emerald-200 shrink-0 shadow-xs">
               {currentUserRank ? `#${currentUserRank}` : '-'}
             </div>
             <div className="min-w-0">
-              <p className="text-[10px] text-stone-500 font-bold uppercase tracking-wider">
-                Posisi Anda Saat Ini {timeframe === 'weekly' ? '(Minggu Ini)' : '(Sepanjang Masa)'}
+              <p className="text-[10px] text-stone-500 font-bold uppercase tracking-wider truncate">
+                Posisi Anda {timeframe === 'weekly' ? '(Minggu Ini)' : '(Sepanjang Masa)'}
               </p>
               <h5 className="font-bold text-xs text-stone-900 truncate">
                 {currentUserRank
@@ -920,11 +940,13 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                 <button
                   type="button"
                   disabled
-                  className="py-2.5 px-4 bg-stone-100 text-stone-500 font-bold text-xs rounded-xl border border-stone-200 cursor-not-allowed flex items-center gap-1.5 opacity-90 shadow-xs"
+                  className="py-2 px-3 bg-stone-100 text-stone-500 font-bold text-[11px] rounded-xl border border-stone-200 cursor-not-allowed flex items-center gap-1.5 opacity-90 shadow-xs"
                 >
-                  <CheckCircle2 size={15} className="text-emerald-500" />
+                  <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
                   <span>
-                    {timeframe === 'weekly'
+                    {isCompactMobile
+                      ? 'Diklaim'
+                      : timeframe === 'weekly'
                       ? `Hadiah Juara #${currentUserRank} Minggu Ini Sudah Diklaim`
                       : `Hadiah Juara #${currentUserRank} Sudah Diklaim`}
                   </span>
@@ -933,10 +955,10 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                 <button
                   type="button"
                   onClick={() => triggerClaim(currentUserRank as BadgeRank)}
-                  className="py-2.5 px-4 bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-500 hover:to-yellow-500 text-stone-950 font-black text-xs rounded-xl shadow-lg shadow-amber-400/30 active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer animate-bounce"
+                  className="py-2 px-3 bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-500 hover:to-yellow-500 text-stone-950 font-black text-[11px] rounded-xl shadow-lg shadow-amber-400/30 active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer animate-bounce"
                 >
-                  <Gift size={15} />
-                  <span>Klaim Hadiah Juara #{currentUserRank}</span>
+                  <Gift size={14} className="shrink-0" />
+                  <span>{isCompactMobile ? `Klaim #${currentUserRank}` : `Klaim Hadiah Juara #${currentUserRank}`}</span>
                 </button>
               )
             ) : null}
@@ -944,11 +966,12 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             {/* Tombol Medali yang selalu bisa diakses */}
             <button
               onClick={onOpenAchievements}
-              className="py-2.5 px-3.5 bg-stone-100 hover:bg-stone-200 text-stone-800 font-black text-xs rounded-xl border border-stone-300 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+              className="py-2 px-3 bg-stone-100 hover:bg-stone-200 text-stone-800 font-black text-xs rounded-xl border border-stone-300 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
               title="Buka Koleksi Medali"
             >
               <Medal size={15} className="text-amber-600" />
-              <span className="hidden sm:inline">Rak</span> Medali
+              {!isCompactMobile && <span>Rak</span>}
+              <span>Medali</span>
             </button>
           </div>
         </div>
