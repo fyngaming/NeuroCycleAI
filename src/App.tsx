@@ -78,6 +78,7 @@ import { normalizePhotoUrl } from './lib/photoUrl';
 import {
   onAuthStateChanged,
   signInWithPopup,
+  signInWithEmailAndPassword,
   signOut,
   User as FirebaseUser,
 } from 'firebase/auth';
@@ -113,6 +114,11 @@ import DesktopSidebar from './components/navigation/DesktopSidebar';
 import HomeInfoBanner from './components/home/HomeInfoBanner';
 import AppFooter from './components/navigation/AppFooter';
 import { EcoLoader } from './components/ui/EcoLoader';
+import { VoucherCountdown } from './components/ui/VoucherCountdown';
+import { UmkmThumbnail } from './components/umkm/UmkmThumbnail';
+import { EVoucherModal, type EVoucherData } from './components/umkm/EVoucherModal';
+import { UMKM_CATEGORIES, resolveUmkmCategory, isUmkmVoucher } from './lib/umkmCategories';
+import { generateVoucherCode } from './lib/voucherCode';
 import type { UserBadge } from './types';
 
 const MapContainer = lazy(() => import('./components/MapContainer').then((m) => ({ default: m.MapContainer })));
@@ -122,6 +128,7 @@ const PartnerOnboarding = lazy(() => import('./components/PartnerOnboarding'));
 const PartnerSelfSubmit = lazy(() => import('./components/PartnerSelfSubmit'));
 const InstitutionRegisterModal = lazy(() => import('./components/institution/InstitutionRegisterModal'));
 const UmkmRegisterModal = lazy(() => import('./components/UmkmRegisterModal'));
+const UmkmDashboard = lazy(() => import('./components/umkm/UmkmDashboard'));
 const PartnerDashboard = lazy(() => import('./components/PartnerDashboard'));
 const PartnerTransactionSubmit = lazy(() => import('./components/PartnerTransactionSubmit'));
 const UserDepositSubmit = lazy(() => import('./components/UserDepositSubmit'));
@@ -131,6 +138,7 @@ const InstitutionAdminDashboard = lazy(() => import('./components/institution/In
 const LeaderboardView = lazy(() => import('./components/leaderboard/LeaderboardView'));
 const AchievementModal = lazy(() => import('./components/leaderboard/AchievementModal'));
 const AdminDashboard = lazy(() => import('./components/admin/AdminDashboard'));
+const BersihKaliPixelGame = lazy(() => import('./components/games/BersihKaliPixelGame'));
 
 const LazyFallback = () => (
   <EcoLoader label="Memuat modul..." sublabel="Menyiapkan komponen NeuroCycle" />
@@ -143,7 +151,7 @@ type AppState =
   | 'map' | 'about' | 'scan_options' | 'admin_dashboard' | 'super_admin_dashboard' | 'institution_admin_dashboard' | 'partner_dashboard'
   | 'waste_bank_list' | 'waste_bank_calculate' | 'waste_bank_verify'
   | 'daily_missions' | 'welcome'
-  | 'quiz' | 'leaderboard';
+  | 'quiz' | 'leaderboard' | 'umkm_dashboard' | 'eco_game';
 
 interface NotificationItem {
   id: string;
@@ -193,6 +201,19 @@ interface ClaimHistoryItem {
   status: 'Pending' | 'Success' | 'Rejected';
   userEmail?: string;
   userUid?: string;
+  isUmkmVoucher?: boolean;
+  voucherCode?: string;
+  rewardId?: string;
+  expiredAt?: string;
+  issuedAt?: string;
+  umkmName?: string;
+  umkmPhone?: string;
+  umkmInstagram?: string;
+  umkmAddress?: string;
+  umkmCategory?: string;
+  umkmCategoryLabel?: string;
+  imageUrl?: string;
+  notes?: string;
 }
 
 export interface UserData {
@@ -268,6 +289,7 @@ const RedemptionCenter = ({
   const [offers, setOffers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState<string>('Semua');
+  const [selectedUmkmCategory, setSelectedUmkmCategory] = useState<string>('Semua');
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
@@ -305,20 +327,37 @@ const RedemptionCenter = ({
         (offer.category || '').toLowerCase() === selectedCategory.toLowerCase() ||
         (selectedCategory === 'Donasi' && (offer.category || '').toLowerCase().includes('donasi'));
       if (!catMatch) return false;
+      if (selectedCategory === 'Voucher UMKM' && selectedUmkmCategory !== 'Semua') {
+        const offerCat = resolveUmkmCategory(offer.umkmCategory || offer.umkmCategoryLabel);
+        if (offerCat.id !== selectedUmkmCategory) return false;
+      }
       if (!q) return true;
       return (
         (offer.title || '').toLowerCase().includes(q) ||
         (offer.category || '').toLowerCase().includes(q) ||
-        (offer.umkmName || '').toLowerCase().includes(q)
+        (offer.umkmName || '').toLowerCase().includes(q) ||
+        (offer.umkmCategoryLabel || '').toLowerCase().includes(q)
       );
     });
-  }, [offers, selectedCategory, searchQuery]);
+  }, [offers, selectedCategory, selectedUmkmCategory, searchQuery]);
 
   const renderOfferIcon = (offer: any) => {
+    if (isUmkmVoucher(offer)) {
+      return (
+        <UmkmThumbnail
+          imageUrl={offer.imageUrl}
+          category={offer.umkmCategory || offer.umkmCategoryLabel || offer.category}
+          title={offer.title}
+          className="w-full h-full"
+          iconSize={24}
+          roundedClassName="rounded-2xl"
+        />
+      );
+    }
     if (offer.imageUrl) {
       return (
         <img
-          src={offer.imageUrl}
+          src={normalizePhotoUrl(offer.imageUrl)}
           alt={offer.title}
           className="w-full h-full object-cover rounded-2xl"
           onError={(e) => {
@@ -392,7 +431,10 @@ const RedemptionCenter = ({
               <button
                 key={cat}
                 type="button"
-                onClick={() => setSelectedCategory(cat)}
+                onClick={() => {
+                  setSelectedCategory(cat);
+                  if (cat !== 'Voucher UMKM') setSelectedUmkmCategory('Semua');
+                }}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${selectedCategory === cat
                   ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-200'
                   : 'bg-white text-stone-600 border border-stone-200 hover:border-emerald-300'
@@ -402,6 +444,35 @@ const RedemptionCenter = ({
               </button>
             ))}
           </div>
+
+          {selectedCategory === 'Voucher UMKM' && (
+            <div className="flex items-center gap-2 overflow-x-auto hide-scrollbar pb-1">
+              <span className="text-[10px] font-black uppercase tracking-widest text-stone-400 shrink-0">Jenis usaha</span>
+              <button
+                type="button"
+                onClick={() => setSelectedUmkmCategory('Semua')}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap border transition-all cursor-pointer ${selectedUmkmCategory === 'Semua'
+                  ? 'bg-amber-500 text-white border-amber-500'
+                  : 'bg-white text-stone-600 border-stone-200 hover:border-amber-300'
+                  }`}
+              >
+                Semua
+              </button>
+              {UMKM_CATEGORIES.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setSelectedUmkmCategory(cat.id)}
+                  className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap border transition-all cursor-pointer ${selectedUmkmCategory === cat.id
+                    ? 'bg-amber-500 text-white border-amber-500'
+                    : 'bg-white text-stone-600 border-stone-200 hover:border-amber-300'
+                    }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {loading ? (
@@ -441,44 +512,99 @@ const RedemptionCenter = ({
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {filteredOffers.map((offer, idx) => (
-              <motion.div
-                key={offer.id || idx}
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: Math.min(idx * 0.04, 0.25) }}
-                className="bg-white p-5 rounded-4xl border border-stone-100 shadow-sm flex items-center gap-4 group card-interactive"
-              >
-                <div className="w-14 h-14 bg-stone-50 rounded-2xl flex items-center justify-center group-hover:scale-105 transition-transform overflow-hidden shrink-0 border border-stone-100">
-                  {renderOfferIcon(offer)}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <p className="text-[10px] font-black text-emerald-700/70 uppercase tracking-widest truncate">{offer.category}</p>
-                    {offer.umkmName && (
-                      <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-md truncate max-w-[110px]">
-                        {offer.umkmName}
-                      </span>
-                    )}
-                  </div>
-                  <h4 className="font-bold text-stone-800 truncate">{offer.title}</h4>
-                  <div className="flex items-center gap-1.5 mt-1">
-                    <Coins size={12} className="text-amber-500" />
-                    <span className="text-xs font-bold text-amber-600">{offer.points.toLocaleString()} NP</span>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setSelectedOffer(offer)}
-                  disabled={points < offer.points}
-                  className={`py-3 px-5 rounded-2xl font-bold text-xs shadow-sm transition-all shrink-0 cursor-pointer ${points >= offer.points
-                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-100 active:scale-95'
-                    : 'bg-stone-100 text-stone-300 pointer-events-none'
-                    }`}
+            {filteredOffers.map((offer, idx) => {
+              const umkm = isUmkmVoucher(offer);
+              const umkmCat = resolveUmkmCategory(offer.umkmCategory || offer.umkmCategoryLabel || offer.category);
+              return (
+                <motion.div
+                  key={offer.id || idx}
+                  initial={{ opacity: 0, y: 16 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: Math.min(idx * 0.04, 0.25) }}
+                  className={
+                    umkm
+                      ? 'bg-white rounded-[28px] border border-amber-100 shadow-sm overflow-hidden flex flex-col group card-interactive'
+                      : 'bg-white p-5 rounded-4xl border border-stone-100 shadow-sm flex items-center gap-4 group card-interactive'
+                  }
                 >
-                  {points >= offer.points ? 'Tukar' : 'Kurang'}
-                </button>
-              </motion.div>
-            ))}
+                  {umkm ? (
+                    <>
+                      <div className="relative h-32 w-full overflow-hidden bg-stone-50">
+                        <UmkmThumbnail
+                          imageUrl={offer.imageUrl}
+                          category={offer.umkmCategory || offer.umkmCategoryLabel || offer.category}
+                          title={offer.title}
+                          className="w-full h-full group-hover:scale-105 transition-transform duration-500"
+                          iconSize={44}
+                          roundedClassName="rounded-none"
+                        />
+                        <span className="absolute top-2.5 left-2.5 text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-lg bg-white/90 text-amber-700 shadow-sm">
+                          Kartu Voucher UMKM
+                        </span>
+                        <span className={`absolute top-2.5 right-2.5 text-[9px] font-bold px-2 py-1 rounded-lg bg-white/90 ${umkmCat.textClass} shadow-sm`}>
+                          {umkmCat.label}
+                        </span>
+                      </div>
+                      <div className="p-4 flex flex-col flex-1 gap-1.5">
+                        {offer.umkmName && (
+                          <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-md self-start max-w-full truncate">
+                            {offer.umkmName}
+                          </span>
+                        )}
+                        <h4 className="font-bold text-stone-800 leading-snug line-clamp-2 min-h-[2.5rem]">{offer.title}</h4>
+                        {Number(offer.voucherExpiryDays) > 0 && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-stone-400">
+                            <Clock size={11} /> Berlaku {Number(offer.voucherExpiryDays)} hari setelah klaim
+                          </span>
+                        )}
+                        <div className="mt-auto flex items-center justify-between gap-2 pt-2">
+                          <div className="flex items-center gap-1.5">
+                            <Coins size={13} className="text-amber-500" />
+                            <span className="text-xs font-bold text-amber-600">{offer.points.toLocaleString()} NP</span>
+                          </div>
+                          <button
+                            onClick={() => setSelectedOffer(offer)}
+                            disabled={points < offer.points}
+                            className={`py-2.5 px-5 rounded-2xl font-bold text-xs shadow-sm transition-all shrink-0 cursor-pointer ${points >= offer.points
+                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-100 active:scale-95'
+                              : 'bg-stone-100 text-stone-300 pointer-events-none'
+                              }`}
+                          >
+                            {points >= offer.points ? 'Tukar' : 'Kurang'}
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="w-14 h-14 bg-stone-50 rounded-2xl flex items-center justify-center group-hover:scale-105 transition-transform overflow-hidden shrink-0 border border-stone-100">
+                        {renderOfferIcon(offer)}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-[10px] font-black text-emerald-700/70 uppercase tracking-widest truncate">{offer.category}</p>
+                        </div>
+                        <h4 className="font-bold text-stone-800 truncate">{offer.title}</h4>
+                        <div className="flex items-center gap-1.5 mt-1">
+                          <Coins size={12} className="text-amber-500" />
+                          <span className="text-xs font-bold text-amber-600">{offer.points.toLocaleString()} NP</span>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => setSelectedOffer(offer)}
+                        disabled={points < offer.points}
+                        className={`py-3 px-5 rounded-2xl font-bold text-xs shadow-sm transition-all shrink-0 cursor-pointer ${points >= offer.points
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-100 active:scale-95'
+                          : 'bg-stone-100 text-stone-300 pointer-events-none'
+                          }`}
+                      >
+                        {points >= offer.points ? 'Tukar' : 'Kurang'}
+                      </button>
+                    </>
+                  )}
+                </motion.div>
+              );
+            })}
           </div>
         )}
 
@@ -531,13 +657,20 @@ const RedemptionCenter = ({
                 </p>
               </div>
 
+              {isUmkmVoucher(selectedOffer) && Number(selectedOffer.voucherExpiryDays) > 0 && (
+                <div className="mb-5 flex items-center justify-center gap-2 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5">
+                  <Clock size={14} />
+                  Voucher berlaku {Number(selectedOffer.voucherExpiryDays)} hari setelah klaim
+                </div>
+              )}
+
               <div className="space-y-3">
                 <button
                   onClick={handleClaim}
                   className="w-full py-4 bg-emerald-600 text-white rounded-2xl font-bold text-lg shadow-xl shadow-emerald-200 active:scale-95 transition-all flex items-center justify-center gap-3"
                 >
-                  <Instagram size={20} />
-                  DM Admin Instagram
+                  {isUmkmVoucher(selectedOffer) ? <ScanLine size={20} /> : <Instagram size={20} />}
+                  {isUmkmVoucher(selectedOffer) ? 'Terbitkan E-Voucher' : 'DM Admin Instagram'}
                 </button>
                 <button
                   onClick={() => setSelectedOffer(null)}
@@ -548,7 +681,9 @@ const RedemptionCenter = ({
               </div>
 
               <p className="text-[10px] text-stone-300 text-center mt-6 uppercase font-black tracking-widest leading-relaxed">
-                Poin terpotong otomatis &<br />Instagram DM admin akan terbuka
+                {isUmkmVoucher(selectedOffer)
+                  ? <>Kartu Voucher UMKM diterbitkan &<br />poin langsung terpotong</>
+                  : <>Poin terpotong otomatis &<br />Instagram DM admin akan terbuka</>}
               </p>
             </motion.div>
           </motion.div>
@@ -863,6 +998,7 @@ const UserDashboard = ({
   onShowUserDeposit,
   onOpenLeaderboard,
   onOpenAchievements,
+  onOpenEVoucher,
   isDesktop = false
 }: {
   userData: UserData;
@@ -877,6 +1013,10 @@ const UserDashboard = ({
   onShowUserDeposit?: () => void;
   onOpenLeaderboard?: () => void;
   onOpenAchievements?: () => void;
+  onOpenEVoucher?: (
+    claim: ClaimHistoryItem,
+    meta?: { status: string; usedAt?: string; issuedAt?: string; expiredAt?: string }
+  ) => void;
   isDesktop?: boolean;
 }) => {
   const [activeTab, setActiveTab] = useState<'scan' | 'deposit' | 'claim' | 'transactions'>('scan');
@@ -993,9 +1133,47 @@ const UserDashboard = ({
     return catMap.size;
   }, [userData.badges]);
 
+  // Sinkronisasi masa berlaku & status E-Voucher user (untuk menyembunyikan
+  // yang sudah kedaluwarsa dan memblokir voucher yang sudah digunakan).
+  const [issuedVoucherExpiry, setIssuedVoucherExpiry] = useState<Record<string, string>>({});
+  const [issuedVoucherStatus, setIssuedVoucherStatus] = useState<
+    Record<string, { status: string; usedAt?: string; issuedAt?: string; expiredAt?: string }>
+  >({});
+  useEffect(() => {
+    if (!userData.uid) return;
+    const q = query(collection(db, 'issued_vouchers'), where('userUid', '==', userData.uid));
+    const unsub = onSnapshot(q, (snap) => {
+      const map: Record<string, string> = {};
+      const statusMap: Record<string, { status: string; usedAt?: string; issuedAt?: string; expiredAt?: string }> = {};
+      snap.docs.forEach((d) => {
+        const data = d.data();
+        if (data.code && data.expiredAt) map[data.code] = data.expiredAt;
+        if (data.code) {
+          statusMap[data.code] = {
+            status: data.status || 'issued',
+            usedAt: data.usedAt,
+            issuedAt: data.issuedAt,
+            expiredAt: data.expiredAt,
+          };
+        }
+      });
+      setIssuedVoucherExpiry(map);
+      setIssuedVoucherStatus(statusMap);
+    });
+    return () => unsub();
+  }, [userData.uid]);
+
   // Sinkronisasi riwayat klaim hadiah profil
   const displayClaimHistory = useMemo(() => {
-    const rawClaims = [...(userData.claimHistory || [])];
+    const now = Date.now();
+    const rawClaims = [...(userData.claimHistory || [])].filter((c) => {
+      // Voucher UMKM yang sudah kedaluwarsa tidak lagi ditampilkan di menu user.
+      const expiry = c.expiredAt || (c.voucherCode ? issuedVoucherExpiry[c.voucherCode] : undefined);
+      if (c.isUmkmVoucher && expiry) {
+        return new Date(expiry).getTime() >= now;
+      }
+      return true;
+    });
     const categoryLabels: Record<string, string> = {
       scanner: 'Scanner Sampah AI',
       collector: 'Pengumpul Sampah',
@@ -1025,7 +1203,7 @@ const UserDashboard = ({
     });
 
     return rawClaims;
-  }, [userData.claimHistory, userData.badges, userData.email, userData.uid]);
+  }, [userData.claimHistory, userData.badges, userData.email, userData.uid, issuedVoucherExpiry]);
 
   useEffect(() => {
     if (!userData.uid) return;
@@ -1509,7 +1687,10 @@ const UserDashboard = ({
                       claim.title?.toLowerCase().includes('hadiah juara') ||
                       claim.id?.startsWith('lb_claim')
                     );
-                    const claimCode = `NC-${String(claim.id || '').slice(0, 8).toUpperCase()}`;
+                    const claimCode = claim.voucherCode || `NC-${String(claim.id || '').slice(0, 8).toUpperCase()}`;
+                    const isEvoucher = Boolean(claim.isUmkmVoucher);
+                    const voucherMeta = claim.voucherCode ? issuedVoucherStatus[claim.voucherCode] : undefined;
+                    const isVoucherUsed = isEvoucher && voucherMeta?.status === 'used';
 
                     return (
                       <div
@@ -1525,6 +1706,8 @@ const UserDashboard = ({
                             }`}>
                             {isLeaderboardReward ? (
                               <Trophy size={22} className="text-amber-600" />
+                            ) : isEvoucher ? (
+                              <ScanLine size={22} />
                             ) : (
                               <Sparkles size={24} />
                             )}
@@ -1553,34 +1736,73 @@ const UserDashboard = ({
                                 {claim.status === 'Pending' ? '-' : ''}{claim.points.toLocaleString()} NP
                               </p>
                             )}
-                            <span className={`text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full mt-1 inline-block ${claim.status === 'Success' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' :
+                            <span className={`text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full mt-1 inline-block ${isVoucherUsed ? 'bg-blue-50 text-blue-600 border border-blue-200' : claim.status === 'Success' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' :
                               claim.status === 'Rejected' ? 'bg-red-50 text-red-500 border border-red-200' :
                                 'bg-amber-50 text-amber-600 border border-amber-200'
                               }`}>
-                              {claim.status === 'Success' ? 'Diterima' : claim.status === 'Rejected' ? 'Ditolak' : 'Menunggu'}
+                              {isVoucherUsed
+                                ? 'Sudah Digunakan'
+                                : isEvoucher && claim.status === 'Success'
+                                  ? 'E-Voucher'
+                                  : claim.status === 'Success'
+                                    ? 'Diterima'
+                                    : claim.status === 'Rejected'
+                                      ? 'Ditolak'
+                                      : 'Menunggu'}
                             </span>
                           </div>
                         </div>
+                        {isEvoucher && (claim.expiredAt || voucherMeta?.expiredAt) && (
+                          <div className="flex items-center gap-2">
+                            <VoucherCountdown
+                              compact
+                              expiredAt={(claim.expiredAt || voucherMeta?.expiredAt) as string}
+                              issuedAt={claim.issuedAt || voucherMeta?.issuedAt}
+                            />
+                          </div>
+                        )}
                         {!isLeaderboardReward && claim.status !== 'Rejected' && (
                           <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-stone-100">
                             <div className="flex items-center gap-2 min-w-0">
-                              <span className="text-[10px] font-black uppercase tracking-wider text-stone-400">Kode Klaim:</span>
+                              <span className="text-[10px] font-black uppercase tracking-wider text-stone-400">
+                                {isEvoucher ? 'Kode Voucher:' : 'Kode Klaim:'}
+                              </span>
                               <code className="px-2.5 py-0.5 bg-stone-100 text-stone-800 rounded-lg font-mono text-xs font-bold border border-stone-200 truncate">
                                 {claimCode}
                               </code>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard.writeText(claimCode)
-                                  .then(() => feedback.toast.success(`Kode ${claimCode} disalin ke clipboard.`))
-                                  .catch(() => feedback.toast.error('Gagal menyalin kode klaim.'));
-                              }}
-                              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-black uppercase tracking-wider border border-emerald-200 transition-colors cursor-pointer shrink-0"
-                            >
-                              <Copy size={12} />
-                              <span>Salin Kode</span>
-                            </button>
+                            {isVoucherUsed ? (
+                              <button
+                                type="button"
+                                onClick={() => feedback.toast.warning('Voucher ini sudah digunakan dan tidak bisa ditukar lagi ke UMKM.')}
+                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-blue-50 text-blue-500 text-[10px] font-black uppercase tracking-wider border border-blue-200 cursor-not-allowed shrink-0"
+                              >
+                                <Lock size={12} />
+                                <span>Sudah Digunakan</span>
+                              </button>
+                            ) : isEvoucher && onOpenEVoucher ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenEVoucher(claim, voucherMeta)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 text-[10px] font-black uppercase tracking-wider border border-amber-200 transition-colors cursor-pointer shrink-0"
+                              >
+                                <ScanLine size={12} />
+                                <span>Lihat Voucher</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(claimCode)
+                                    .then(() => feedback.toast.success(`Kode ${claimCode} disalin ke clipboard.`))
+                                    .catch(() => feedback.toast.error('Gagal menyalin kode klaim.'));
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-black uppercase tracking-wider border border-emerald-200 transition-colors cursor-pointer shrink-0"
+                              >
+                                <Copy size={12} />
+                                <span>Salin Kode</span>
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -2341,7 +2563,7 @@ const WelcomeScreen = ({ onStart }: { onStart: () => void }) => {
       caption: 'Aksi Komunitas & Bank Sampah',
     },
     {
-      tag: 'Pemindai AI Cerdas',
+      tag: 'Pemindai Sampah',
       title: 'Arahkan kamera, AI identifikasi jenis sampah',
       desc: 'Dalam hitungan detik, AI membaca material sampahmu dan memberi panduan pengolahan bernilai tinggi.',
       image: '/images/onboarding/onboarding_2.webp',
@@ -2367,42 +2589,48 @@ const WelcomeScreen = ({ onStart }: { onStart: () => void }) => {
     >
       {/* Top Soft Navigation Bar (padded right on desktop so it stays clear of ViewModeSwitcher) */}
       <header className="sticky top-0 z-20 bg-[#fafaf9]/90 backdrop-blur-md border-b border-stone-200/80">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-3.5 pr-44 sm:pr-48 lg:pr-52 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-white border border-stone-200/80 p-1.5 flex items-center justify-center shadow-xs shrink-0">
-              <img
-                src="/logo_NeuroCycle.webp"
-                alt="NeuroCycle"
-                className="w-full h-full object-contain"
-              />
+        {/* Mobile: ruang atas untuk tombol pengalih mode yang mengambang.
+            Desktop/tablet: ruang kanan agar tidak menabrak switcher. */}
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-14 pb-3.5 sm:py-3.5 sm:pr-44 lg:pr-52">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white border border-stone-200/80 p-1.5 flex items-center justify-center shadow-xs shrink-0">
+                <img
+                  src="/logo_NeuroCycle.webp"
+                  alt="NeuroCycle"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <div className="min-w-0">
+                <span className="font-display font-black text-sm sm:text-base tracking-tight block leading-none truncate">
+                  <span className="text-[#333333]">Neuro</span>
+                  <span className="text-[#10b981]">Cycle</span>
+                </span>
+                <span className="hidden sm:block text-[10px] font-semibold text-stone-500 tracking-wide mt-1">
+                  AI Waste Bank &amp; Circular Economy
+                </span>
+              </div>
             </div>
-            <div className="min-w-0">
-              <span className="font-display font-black text-base tracking-tight block leading-none">
-                <span className="text-[#333333]">Neuro</span>
-                <span className="text-[#10b981]">Cycle</span>
-              </span>
-              <span className="text-[10px] font-semibold text-stone-500 tracking-wide">
-                AI Waste Bank &amp; Circular Economy
-              </span>
-            </div>
-          </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={onStart}
-              className="text-xs font-semibold text-stone-500 hover:text-[#333333] px-3 py-2 rounded-full hover:bg-emerald-50/70 transition-colors cursor-pointer"
-            >
-              Lewati
-            </button>
-            <button
-              type="button"
-              onClick={onStart}
-              className="px-4 py-2 rounded-full bg-linear-to-r from-[#10b981] to-[#0d9488] hover:brightness-105 text-white text-xs font-semibold shadow-xs transition-all active:scale-95 cursor-pointer inline-flex items-center gap-1.5"
-            >
-              <span>Masuk App</span>
-              <ChevronRight size={14} />
-            </button>
+            <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={onStart}
+                className="hidden sm:inline-flex text-xs font-semibold text-stone-500 hover:text-[#333333] px-3 py-2 rounded-full hover:bg-emerald-50/70 transition-colors cursor-pointer"
+              >
+                Lewati
+              </button>
+              <button
+                type="button"
+                onClick={onStart}
+                aria-label="Masuk ke aplikasi"
+                className="px-3.5 sm:px-4 py-2 rounded-full bg-linear-to-r from-[#10b981] to-[#0d9488] hover:brightness-105 text-white text-xs font-semibold shadow-xs transition-all active:scale-95 cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <span className="sm:hidden">Masuk</span>
+                <span className="hidden sm:inline">Masuk App</span>
+                <ChevronRight size={14} />
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -3711,7 +3939,7 @@ const LoginScreen = ({
             <div className="w-full flex items-center gap-3 my-5">
               <div className="flex-1 h-px bg-stone-200" />
               <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider text-center px-1">
-                atau login pengelola
+                atau masuk dengan akun
               </span>
               <div className="flex-1 h-px bg-stone-200" />
             </div>
@@ -3720,11 +3948,11 @@ const LoginScreen = ({
             <form onSubmit={handleSubmit} className="w-full space-y-3.5">
               <div>
                 <label className="text-xs font-bold text-stone-600 mb-1.5 block">
-                  Email atau Username Pengelola
+                  Email atau Username
                 </label>
                 <input
                   type="text"
-                  placeholder="Email Partner / Institusi / Admin"
+                  placeholder="Admin / Institusi / Partner / UMKM"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   className={inputClass}
@@ -3777,7 +4005,7 @@ const LoginScreen = ({
                     <span>Memverifikasi Akun...</span>
                   </>
                 ) : (
-                  <span>Masuk sebagai Pengelola</span>
+                    <span>Masuk</span>
                 )}
               </button>
 
@@ -4348,6 +4576,7 @@ export default function App() {
   const [showPartnerSelfSubmit, setShowPartnerSelfSubmit] = useState(false);
   const [showInstRegisterModal, setShowInstRegisterModal] = useState(false);
   const [showUmkmRegister, setShowUmkmRegister] = useState(false);
+  const [issuedEVoucher, setIssuedEVoucher] = useState<EVoucherData | null>(null);
   const [showPartnerOnboard, setShowPartnerOnboard] = useState(false);
   const [showPartnerDashboard, setShowPartnerDashboard] = useState(false);
   const [showPartnerTx, setShowPartnerTx] = useState(false);
@@ -4357,6 +4586,36 @@ export default function App() {
   const seenNotificationIdsRef = useRef<Set<string>>(new Set());
   const notificationsBootstrappedRef = useRef(false);
   const authHandledRef = useRef(false);
+
+  // Simpan ID setoran yang popup "Setoran Berhasil" sudah pernah ditampilkan.
+  // Disimpan di localStorage supaya popup hanya muncul 1x per setoran,
+  // tidak muncul lagi saat user menyelesaikan misi lain atau membuka ulang app.
+  const shownDepositPopupRef = useRef<Set<string>>(
+    (() => {
+      try {
+        const stored = JSON.parse(localStorage.getItem('neurocycle_shown_deposit_popups') || '[]');
+        return new Set<string>(Array.isArray(stored) ? stored : []);
+      } catch {
+        return new Set<string>();
+      }
+    })()
+  );
+
+  const showDepositPopupOnce = (payload: DepositSuccessData): boolean => {
+    const id = payload.id;
+    if (!id || shownDepositPopupRef.current.has(id)) return false;
+    shownDepositPopupRef.current.add(id);
+    try {
+      localStorage.setItem(
+        'neurocycle_shown_deposit_popups',
+        JSON.stringify(Array.from(shownDepositPopupRef.current).slice(-50))
+      );
+    } catch {
+      /* localStorage tidak tersedia — abaikan */
+    }
+    setDepositSuccessData(payload);
+    return true;
+  };
 
   // View Mode: Desktop vs Mobile
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
@@ -4451,16 +4710,19 @@ export default function App() {
       const isFresh = !latestDep.timestamp || (Date.now() - Number(latestDep.timestamp) < 15 * 60 * 1000);
       if (isFresh) {
         seenNotificationIdsRef.current.add(latestDep.id);
-        setShowUserQR(false);
-        setState((prev) => (prev === 'waste_bank_verify' ? 'main' : prev));
-        setDepositSuccessData({
-          id: latestDep.id,
-          partnerName: latestDep.partnerName || latestDep.location || 'Bank Sampah',
-          totalPoints: Number(latestDep.totalPoints || 0),
-          totalWeight: Number(latestDep.totalWeight || 0),
-          items: latestDep.items || [],
-          date: latestDep.date || new Date().toLocaleString('id-ID'),
-        });
+        // Hanya tampilkan popup sekali per setoran. Kalau sudah pernah tampil, jangan ulangi.
+        if (!shownDepositPopupRef.current.has(latestDep.id)) {
+          setShowUserQR(false);
+          setState((prev) => (prev === 'waste_bank_verify' ? 'main' : prev));
+          showDepositPopupOnce({
+            id: latestDep.id,
+            partnerName: latestDep.partnerName || latestDep.location || 'Bank Sampah',
+            totalPoints: Number(latestDep.totalPoints || 0),
+            totalWeight: Number(latestDep.totalWeight || 0),
+            items: latestDep.items || [],
+            date: latestDep.date || new Date().toLocaleString('id-ID'),
+          });
+        }
         return;
       } else {
         seenNotificationIdsRef.current.add(latestDep.id);
@@ -4478,16 +4740,20 @@ export default function App() {
     seenNotificationIdsRef.current = new Set(notifications.map((n) => n.id));
 
     if (newApproval) {
-      setShowUserQR(false);
-      setState((prev) => (prev === 'waste_bank_verify' ? 'main' : prev));
-      setDepositSuccessData({
-        id: newApproval.depositId || newApproval.id,
-        partnerName: (newApproval as any).partnerName || 'Bank Sampah',
-        totalPoints: Number(newApproval.totalPoints || 0),
-        totalWeight: Number(newApproval.totalWeight || 0),
-        items: newApproval.depositItems || (newApproval as any).items || [],
-        date: newApproval.date || new Date().toLocaleString('id-ID'),
-      });
+      const depositId = newApproval.depositId || newApproval.id;
+      // Popup setoran berhasil hanya untuk setoran yang belum pernah ditampilkan.
+      if (!shownDepositPopupRef.current.has(depositId)) {
+        setShowUserQR(false);
+        setState((prev) => (prev === 'waste_bank_verify' ? 'main' : prev));
+        showDepositPopupOnce({
+          id: depositId,
+          partnerName: (newApproval as any).partnerName || 'Bank Sampah',
+          totalPoints: Number(newApproval.totalPoints || 0),
+          totalWeight: Number(newApproval.totalWeight || 0),
+          items: newApproval.depositItems || (newApproval as any).items || [],
+          date: newApproval.date || new Date().toLocaleString('id-ID'),
+        });
+      }
       handleMarkAsRead(newApproval.id);
     }
   }, [userData.notifications, (userData as any).latestApprovedDeposit]);
@@ -4708,7 +4974,35 @@ export default function App() {
       console.warn('Check partner login error:', err);
     }
 
-    // 3. Cek Institution Admin
+    // 3. Cek UMKM — login pakai username atau email internal lewat Firebase Auth.
+    //    Dilakukan langsung tanpa baca Firestore dulu agar tetap jalan saat belum login.
+    const looksLikeUmkm = !idTrim.includes('@') || idTrim.toLowerCase().endsWith('@umkm.neurocycle.app');
+    if (looksLikeUmkm) {
+      const internalEmail = idTrim.includes('@')
+        ? idTrim.toLowerCase()
+        : `${idTrim.toLowerCase()}@umkm.neurocycle.app`;
+      try {
+        const cred = await signInWithEmailAndPassword(auth, internalEmail, passTrim);
+        const qUmkm = query(collection(db, 'umkm_partners'), where('ownerUid', '==', cred.user.uid));
+        const snapUmkm = await getDocs(qUmkm);
+        const umkmData = snapUmkm.docs[0]?.data() as any;
+        if (!umkmData || umkmData.status !== 'approved') {
+          await signOut(auth);
+          feedback.toast.warning('Akun UMKM Anda belum disetujui oleh Admin.');
+          return false;
+        }
+        setState('umkm_dashboard');
+        return true;
+      } catch (authErr: any) {
+        // Bukan akun UMKM atau password salah — lanjut ke pengecekan berikutnya.
+        const code = authErr?.code || '';
+        if (code && !/user-not-found|invalid-credential|invalid-login-credentials|wrong-password/.test(code)) {
+          console.warn('UMKM auth login error:', authErr);
+        }
+      }
+    }
+
+    // 4. Cek Institution Admin
     try {
       const usersRef = collection(db, 'users');
       const qInst = query(usersRef, where('email', '==', idTrim));
@@ -4975,6 +5269,16 @@ export default function App() {
         if (unsubscribeSnapshot) {
           unsubscribeSnapshot();
           unsubscribeSnapshot = null;
+        }
+
+        // Deteksi UMKM: jika email mengandung domain internal UMKM
+        if (currentUser.email && currentUser.email.endsWith('@umkm.neurocycle.app')) {
+          if (stateRef.current === 'login' || !authHandledRef.current) {
+            authHandledRef.current = true;
+            setState('umkm_dashboard');
+            setIsInitializing(false);
+          }
+          return;
         }
 
         if (stateRef.current === 'login' || !authHandledRef.current) {
@@ -5343,17 +5647,43 @@ export default function App() {
   const handleClaimReward = async (offer: any) => {
     if (userData.points < offer.points) return;
 
+    const isUmkm = isUmkmVoucher(offer);
+    const voucherCode = isUmkm ? generateVoucherCode(offer.umkmName) : undefined;
+    const voucherExpiryDays = Number(offer.voucherExpiryDays) || 7;
+    const voucherExpiresAt = new Date(
+      Date.now() + voucherExpiryDays * 24 * 60 * 60 * 1000
+    ).toISOString();
     const newPoints = userData.points - offer.points;
     const today = new Date().toLocaleString('id-ID');
+    const claimId = Math.random().toString(36).substr(2, 9);
+    const claimUserUid = user?.uid || userData.uid || '';
+    const claimUserEmail = userData.email || user?.email || '';
 
     const newClaim: ClaimHistoryItem = {
-      id: Math.random().toString(36).substr(2, 9),
+      id: claimId,
       title: offer.title,
       points: offer.points,
       date: today,
-      status: 'Pending',
-      userEmail: userData.email || user?.email || '',
-      userUid: user?.uid || userData.uid || ''
+      status: isUmkm ? 'Success' : 'Pending',
+      userEmail: claimUserEmail,
+      userUid: claimUserUid,
+      ...(isUmkm
+        ? {
+            isUmkmVoucher: true,
+            voucherCode,
+            rewardId: offer.id,
+            issuedAt: new Date().toISOString(),
+            expiredAt: voucherExpiresAt,
+            umkmName: offer.umkmName,
+            umkmPhone: offer.umkmPhone,
+            umkmInstagram: offer.umkmInstagram,
+            umkmAddress: offer.umkmAddress,
+            umkmCategory: offer.umkmCategory,
+            umkmCategoryLabel: offer.umkmCategoryLabel,
+            imageUrl: offer.imageUrl,
+            notes: offer.notes,
+          }
+        : {}),
     };
 
     const updatedData = {
@@ -5370,8 +5700,8 @@ export default function App() {
         type: 'claim_reward_failed',
         message: e?.message || 'Gagal mengajukan klaim hadiah',
         context: 'claim_reward',
-        userId: user?.uid || userData.uid,
-        userEmail: userData.email || user?.email || '',
+        userId: claimUserUid,
+        userEmail: claimUserEmail,
         functionName: 'handleClaimReward',
         stack: e instanceof Error ? e.stack : undefined,
         metadata: { rewardTitle: offer.title, points: offer.points }
@@ -5380,9 +5710,72 @@ export default function App() {
       return;
     }
 
+    // === Khusus Voucher UMKM: terbitkan E-Voucher otomatis ===
+    if (isUmkm) {
+      try {
+        const issuedAt = new Date();
+        const expiredAt = new Date(voucherExpiresAt);
+        await addDoc(collection(db, 'issued_vouchers'), {
+          code: voucherCode,
+          claimId,
+          rewardId: offer.id || '',
+          title: offer.title,
+          points: offer.points,
+          userUid: claimUserUid,
+          userEmail: claimUserEmail,
+          userName: userData.displayName || '',
+          umkmId: offer.umkmId || '',
+          umkmName: offer.umkmName || '',
+          umkmPhone: offer.umkmPhone || '',
+          umkmInstagram: offer.umkmInstagram || '',
+          umkmAddress: offer.umkmAddress || '',
+          umkmCategory: offer.umkmCategory || '',
+          umkmCategoryLabel: offer.umkmCategoryLabel || '',
+          notes: offer.notes || '',
+          imageUrl: offer.imageUrl || '',
+          status: 'issued',
+          issuedAt: issuedAt.toISOString(),
+          expiredAt: expiredAt.toISOString(),
+        });
+      } catch (err: any) {
+        await logError({
+          severity: 'ERROR',
+          type: 'issue_voucher_failed',
+          message: err?.message || 'Gagal mencatat E-Voucher UMKM',
+          context: 'issue_voucher',
+          userId: claimUserUid,
+          userEmail: claimUserEmail,
+          functionName: 'handleClaimReward',
+          stack: err instanceof Error ? err.stack : undefined,
+          metadata: { voucherCode, rewardId: offer.id, title: offer.title }
+        });
+      }
+
+      setIssuedEVoucher({
+        code: voucherCode as string,
+        title: offer.title,
+        points: offer.points,
+        date: today,
+        userName: userData.displayName || '',
+        status: 'issued',
+        issuedAt: new Date().toISOString(),
+        expiredAt: voucherExpiresAt,
+        umkmName: offer.umkmName,
+        umkmPhone: offer.umkmPhone,
+        umkmInstagram: offer.umkmInstagram,
+        umkmAddress: offer.umkmAddress,
+        umkmCategory: offer.umkmCategory,
+        umkmCategoryLabel: offer.umkmCategoryLabel,
+        imageUrl: offer.imageUrl,
+        notes: offer.notes,
+      });
+      feedback.toast.success(`E-Voucher ${voucherCode} berhasil diterbitkan!`);
+      return;
+    }
+
     const adminIG = 'neurocycle.id';
     const dmMessage = encodeURIComponent(
-      `Halo Admin NeuroCycle! 👋\n\nSaya ingin menukarkan poin saya:\n\n🎁 Hadiah: ${offer.title}\n💰 Poin: ${offer.points} NP\n🆔 ID Klaim: ${newClaim.id}\n📧 Email: ${userData.email}\n\nMohon konfirmasi dan instruksi selanjutnya. Terima kasih!`
+      `Halo Admin NeuroCycle! 👋\n\nSaya ingin menukarkan poin saya:\n\n🎁 Hadiah: ${offer.title}\n💰 Poin: ${offer.points} NP\n🆔 ID Klaim: ${newClaim.id}\n📧 Email: ${userData.email}\n\nMohon konfirmasi dan instruksi selanjutnya. Terima kasih!`
     );
     const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
     const instagramUrl = isMobile
@@ -5423,7 +5816,7 @@ export default function App() {
       className={`min-h-screen transition-all duration-300 bg-[#fafaf9] ${
         isDesktop
           ? 'w-full flex'
-          : 'max-w-md mx-auto pb-32 shadow-2xl relative border-x border-stone-200/60'
+          : 'w-full max-w-md mx-auto pb-32 shadow-2xl relative border-x border-stone-200/60 overflow-x-hidden'
       }`}
     >
       {/* Global View Mode Switcher: hanya tampil sebagai floating pill di Mobile Mode atau halaman login/welcome */}
@@ -5458,7 +5851,7 @@ export default function App() {
       )}
 
       {/* Main Content Area */}
-      <div className={isUserDesktopScreen ? "flex-1 min-w-0 min-h-screen flex flex-col overflow-x-hidden" : "w-full"}>
+      <div className={isUserDesktopScreen ? "flex-1 min-w-0 min-h-screen flex flex-col overflow-x-hidden" : "w-full min-w-0 overflow-x-hidden"}>
         <AnimatePresence mode="wait">
         {state === 'login' && (
           <LoginScreen
@@ -5534,6 +5927,18 @@ export default function App() {
                 partnerId={partnerData.id}
                 onClose={() => {
                   setPartnerData(null);
+                  setState('login');
+                }}
+              />
+            </Suspense>
+          </div>
+        )}
+        {state === 'umkm_dashboard' && (
+          <div className="fixed inset-0 z-[100] overflow-y-auto bg-stone-50">
+            <Suspense fallback={<LazyFallback />}>
+              <UmkmDashboard
+                onLogout={() => {
+                  signOut(auth).catch(() => {});
                   setState('login');
                 }}
               />
@@ -5628,10 +6033,7 @@ export default function App() {
                     <div className="flex items-center gap-2 mb-2">
                       <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider bg-white/15 text-white border border-white/25 px-3 py-1 rounded-full">
                         <Leaf size={12} />
-                        <span>Portal Pengguna</span>
-                      </span>
-                      <span className="text-[10px] font-bold text-white/90">
-                        Level {userData.level || 'Pemilah'}
+                        <span>Level {userData.level || 'Pemilah'}</span>
                       </span>
                     </div>
                     <h2 className="text-3xl font-display font-black tracking-tight text-white">
@@ -5697,59 +6099,91 @@ export default function App() {
                 </div>
               </div>
             ) : (
-              /* Mobile Header */
-              <div className="flex items-center justify-between mb-6 relative">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-11 h-11 rounded-2xl bg-white border border-stone-200/80 p-1.5 flex items-center justify-center shadow-xs shrink-0">
-                    <img src="/logo_NeuroCycle.webp" alt="NeuroCycle" className="w-full h-full object-contain" />
+              /* Mobile Header — compact & responsive */
+              <div className="mb-5">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-white border border-stone-200/80 p-1.5 flex items-center justify-center shadow-xs shrink-0">
+                      <img src="/logo_NeuroCycle.webp" alt="NeuroCycle" className="w-full h-full object-contain" />
+                    </div>
+                    <div className="min-w-0">
+                      <h1 className="text-base font-display font-black leading-tight tracking-tight">
+                        <span className="text-[#333333]">Neuro</span>
+                        <span className="text-[#10b981]">Cycle</span>
+                      </h1>
+                      <p className="text-[11px] font-medium text-stone-500 truncate mt-0.5">{userData.email || user?.email || 'Pengguna NeuroCycle'}</p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <h1 className="text-lg font-display font-black leading-tight tracking-tight">
-                      <span className="text-[#333333]">Neuro</span>
-                      <span className="text-[#10b981]">Cycle</span>
-                    </h1>
-                    <p className="text-xs font-medium text-stone-500 truncate mt-0.5">{userData.email || user?.email || 'Portal Pengguna'}</p>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      onClick={() => setShowNotifications(true)}
+                      aria-label="Buka notifikasi"
+                      className="relative w-10 h-10 bg-white rounded-2xl border border-stone-100 shadow-sm active:scale-95 transition-transform cursor-pointer flex items-center justify-center"
+                    >
+                      <Bell size={17} className="text-stone-400" />
+                      {userData.notifications.filter(n => !n.isRead).length > 0 && (
+                        <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full border-2 border-white" />
+                      )}
+                    </button>
+                    <button
+                      onClick={() => setState('about')}
+                      aria-label="Tentang aplikasi"
+                      className="w-10 h-10 bg-white rounded-2xl border border-stone-100 shadow-sm active:scale-95 transition-transform flex items-center justify-center"
+                    >
+                      <Info size={16} className="text-emerald-600" />
+                    </button>
+                    <button
+                      aria-label="Keluar dari aplikasi"
+                      onClick={async () => {
+                        const ok = await feedback.confirm({
+                          title: 'Keluar Aplikasi',
+                          message: 'Apakah Anda yakin ingin keluar dari aplikasi?',
+                          confirmLabel: 'Keluar',
+                          tone: 'danger',
+                        });
+                        if (ok) {
+                          await handleLogout();
+                        }
+                      }}
+                      className="w-10 h-10 bg-red-50 rounded-2xl border border-red-100 shadow-sm active:scale-95 transition-transform flex items-center justify-center text-red-600"
+                    >
+                      <LogOut size={16} />
+                    </button>
                   </div>
                 </div>
 
-                <div className="flex gap-2">
+                {/* Ringkasan NeuroFlame & NeuroPoints (mobile) */}
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
-                    onClick={() => setShowNotifications(true)}
-                    aria-label="Buka notifikasi"
-                    className="relative p-3 bg-white rounded-2xl border border-stone-100 shadow-sm active:scale-95 transition-transform cursor-pointer"
+                    onClick={() => setState('daily_missions')}
+                    className="flex items-center gap-2.5 bg-white rounded-2xl border border-amber-200/70 p-3 text-left shadow-xs active:scale-[0.98] transition-transform"
+                    title="Buka Misi Harian"
                   >
-                    <Bell size={18} className="text-stone-400" />
-                    {userData.notifications.filter(n => !n.isRead).length > 0 && (
-                      <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full border-2 border-white" />
-                    )}
-                  </button>
-                  <button
-                    aria-label="Keluar dari aplikasi"
-                    onClick={async () => {
-                      const ok = await feedback.confirm({
-                        title: 'Keluar Aplikasi',
-                        message: 'Apakah Anda yakin ingin keluar dari aplikasi?',
-                        confirmLabel: 'Keluar',
-                        tone: 'danger',
-                      });
-                      if (ok) {
-                        await handleLogout();
-                      }
-                    }}
-                    className="flex items-center gap-2 px-3 py-2 bg-red-50 rounded-2xl border border-red-100 shadow-sm active:scale-95 transition-transform"
-                  >
-                    <div className="w-5 h-5 bg-red-100 rounded-lg flex items-center justify-center text-red-600">
-                      <LogOut size={12} />
+                    <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                      <Flame size={18} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[9px] font-black uppercase tracking-widest text-stone-400">NeuroFlame</p>
+                      <p className="text-sm font-display font-black text-stone-800 leading-tight">
+                        {userData.streak || 1} <span className="text-[10px] text-stone-500 font-bold">Hari</span>
+                      </p>
                     </div>
                   </button>
                   <button
-                    onClick={() => setState('about')}
-                    className="flex items-center gap-2 px-3 py-2 bg-white rounded-2xl border border-stone-100 shadow-sm active:scale-95 transition-transform"
+                    onClick={() => setState('redemption')}
+                    className="flex items-center gap-2.5 bg-white rounded-2xl border border-emerald-200/70 p-3 text-left shadow-xs active:scale-[0.98] transition-transform"
+                    title="Tukar NeuroPoints"
                   >
-                    <div className="w-5 h-5 bg-emerald-100 rounded-lg flex items-center justify-center text-emerald-600">
-                      <Info size={12} />
+                    <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                      <Coins size={18} />
                     </div>
-                    <span className="text-[10px] font-black text-stone-500 uppercase tracking-widest hidden sm:inline">Tentang</span>
+                    <div className="min-w-0">
+                      <p className="text-[9px] font-black uppercase tracking-widest text-stone-400">NeuroPoints</p>
+                      <p className="text-sm font-display font-black text-stone-800 leading-tight truncate">
+                        {(userData.points || 0).toLocaleString('id-ID')} <span className="text-[10px] text-emerald-600 font-bold">NP</span>
+                      </p>
+                    </div>
                   </button>
                 </div>
               </div>
@@ -5838,6 +6272,46 @@ export default function App() {
                 </div>
               </motion.div>
             </div>
+
+            {/* Eco-Play Pixel Mini Game Card (Khusus User Login Google) */}
+            {user && (
+              <motion.div
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.99 }}
+                onClick={() => setState('eco_game')}
+                className="mb-8 rounded-3xl overflow-hidden border border-emerald-200/90 bg-gradient-to-r from-[#ECF8F3] via-[#fafaf9] to-[#FEF6E6] shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col sm:flex-row items-stretch group"
+              >
+                <div className="sm:w-52 h-36 sm:h-auto shrink-0 relative overflow-hidden">
+                  <img
+                    src="/images/games/bersih_kali_pixel_cover.webp"
+                    alt="Bersih Kali Nusantara Pixel"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-emerald-600/95 text-white text-[10px] font-black uppercase tracking-wider shadow-xs">
+                    Mini Game 16-bit
+                  </span>
+                </div>
+                <div className="p-5 flex-1 flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-teal-700 bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200">
+                        Eco-Play Nusantara
+                      </span>
+                      <span className="text-[11px] font-bold text-amber-700">3 Stage • Pilah 3 Bak</span>
+                    </div>
+                    <h4 className="font-display font-black text-base sm:text-lg text-stone-900 group-hover:text-emerald-700 transition-colors">
+                      Bersih Kali Nusantara (Pixel Action)
+                    </h4>
+                    <p className="text-xs text-stone-600 font-medium mt-1 leading-relaxed">
+                      Turun ke danau kampung, angkut &amp; pilah sampah ke 3 bak warna, lalu pulihkan air dengan Eco-Enzyme &amp; teratai!
+                    </p>
+                  </div>
+                  <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#10b981] to-[#0d9488] text-white flex items-center justify-center shrink-0 shadow-sm group-hover:scale-110 transition-transform">
+                    <ChevronRight size={18} />
+                  </div>
+                </div>
+              </motion.div>
+            )}
 
 
             {/* Level Timeline */}
@@ -6215,6 +6689,31 @@ export default function App() {
             onShowUserDeposit={() => setShowUserDeposit(true)}
             onOpenLeaderboard={() => setState('leaderboard')}
             onOpenAchievements={() => setShowAchievementModal(true)}
+            onOpenEVoucher={(claim, meta) => {
+              if (meta?.status === 'used') {
+                feedback.toast.warning('Voucher ini sudah digunakan dan tidak bisa ditukar lagi ke UMKM.');
+                return;
+              }
+              setIssuedEVoucher({
+                code: claim.voucherCode || `NC-${String(claim.id || '').slice(0, 8).toUpperCase()}`,
+                title: claim.title,
+                points: claim.points,
+                date: claim.date,
+                userName: userData.displayName || '',
+                status: meta?.status,
+                usedAt: meta?.usedAt,
+                issuedAt: claim.issuedAt || meta?.issuedAt,
+                expiredAt: claim.expiredAt || meta?.expiredAt,
+                umkmName: claim.umkmName,
+                umkmPhone: claim.umkmPhone,
+                umkmInstagram: claim.umkmInstagram,
+                umkmAddress: claim.umkmAddress,
+                umkmCategory: claim.umkmCategory,
+                umkmCategoryLabel: claim.umkmCategoryLabel,
+                imageUrl: claim.imageUrl,
+                notes: claim.notes,
+              });
+            }}
             isDesktop={isDesktop}
           />
         )}
@@ -6521,6 +7020,16 @@ export default function App() {
             />
           </Suspense>
         )}
+
+        {state === 'eco_game' && user && (
+          <Suspense fallback={<LazyFallback />}>
+            <BersihKaliPixelGame
+              userId={user.uid}
+              userName={userData.displayName}
+              onBack={() => setState('main')}
+            />
+          </Suspense>
+        )}
       </AnimatePresence>
 
       <input
@@ -6554,6 +7063,7 @@ export default function App() {
         state !== 'daily_missions' && 
         state !== 'quiz' && 
         state !== 'leaderboard' &&
+        state !== 'eco_game' &&
         !showPartnerDashboard && 
         !showPartnerOnboard && 
         !showPartnerTx && 
@@ -6749,7 +7259,16 @@ export default function App() {
           {showUmkmRegister && (
             <UmkmRegisterModal
               onClose={() => setShowUmkmRegister(false)}
-              onSuccess={() => setShowUmkmRegister(false)}
+            />
+          )}
+        </AnimatePresence>
+
+        {/* E-Voucher UMKM otomatis setelah klaim */}
+        <AnimatePresence>
+          {issuedEVoucher && (
+            <EVoucherModal
+              voucher={issuedEVoucher}
+              onClose={() => setIssuedEVoucher(null)}
             />
           )}
         </AnimatePresence>

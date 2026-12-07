@@ -30,7 +30,7 @@ export const ViewModeSwitcher: React.FC<ViewModeSwitcherProps> = ({
               ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/30'
               : 'text-stone-500 hover:text-stone-900 hover:bg-stone-100'
           }`}
-          title="Mode Desktop (Widescreen Portal)"
+          title="Mode Desktop (Layar Lebar)"
         >
           <Monitor size={14} className={currentMode === 'desktop' ? 'text-white' : 'text-stone-500'} />
           <span className="hidden sm:inline">Desktop</span>

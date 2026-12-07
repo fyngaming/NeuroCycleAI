@@ -56,6 +56,8 @@ export interface MissionProgress {
   pendingProofImage?: string;   // foto bukti menunggu review admin
   proofStatus?: 'pending_review' | 'approved' | 'rejected'; // status review terkini
   startedAt: string;
+  updatedAt?: string;           // waktu perubahan terakhir (untuk filter leaderboard mingguan)
+  completedAt?: string;         // waktu misi pertama kali selesai
   quizScore?: number;           // untuk tipe quiz
   quizAnswers?: Record<string, string>; // questionId -> selected answer
 }
@@ -127,6 +129,19 @@ export interface ClaimHistoryItem {
   status: 'Pending' | 'Success' | 'Rejected';
   userEmail?: string;
   userUid?: string;
+  isUmkmVoucher?: boolean;
+  voucherCode?: string;
+  rewardId?: string;
+  expiredAt?: string;
+  issuedAt?: string;
+  umkmName?: string;
+  umkmPhone?: string;
+  umkmInstagram?: string;
+  umkmAddress?: string;
+  umkmCategory?: string;
+  umkmCategoryLabel?: string;
+  imageUrl?: string;
+  notes?: string;
 }
 
 export interface UserBadge {
@@ -174,4 +189,39 @@ export interface UserData {
   notifications: NotificationItem[];
   badges?: UserBadge[];
   claimedLeaderboardRewards?: string[];
+  miniGameStats?: MiniGameStats;
+}
+
+// ─── Mini Game Types (Bersih Kali Nusantara — Frontend-First Adapter) ───
+export type VolunteerOutfitId = 'green' | 'blue' | 'orange' | 'yellow';
+
+export interface MiniGameUpgrades {
+  bagLevel: 1 | 2 | 3;    // Lv1=2 slot, Lv2=4 slot, Lv3=6 slot
+  bootsLevel: 1 | 2 | 3;  // Lv1=standard, Lv2=tahan arus, Lv3=bebas hambatan air
+  energyLevel: 1 | 2 | 3; // Lv1=standard, Lv2=-25% drain, Lv3=-45% drain
+}
+
+export interface MiniGameStats {
+  bestScore: number;
+  highestStageCleared: number;
+  totalBagsDropped: number;
+  totalTrashCleaned: number;
+  preferredOutfit: VolunteerOutfitId;
+  stageStars: Record<number, number>; // stageNum (1..3) -> 1..3 stars
+  ecoCoins: number;                   // koin khusus mini-game untuk Pos Alat
+  upgrades: MiniGameUpgrades;
+  journalCounts: Record<string, number>; // item/fauna id -> total count discovered
+  dailyDate?: string;                 // YYYY-MM-DD
+  dailyPointsEarned?: number;         // capped at 50 NP/day
+  updatedAt?: string;
+}
+
+export interface MiniGameSessionResult {
+  stageNum: number;
+  score: number;
+  trashCleaned: number;
+  bagsDropped: number;
+  stars: 1 | 2 | 3;
+  outfit: VolunteerOutfitId;
+  collectedCounts?: Record<string, number>;
 }

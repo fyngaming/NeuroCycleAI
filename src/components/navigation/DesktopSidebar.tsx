@@ -17,7 +17,8 @@ import {
   Monitor,
   Smartphone,
   ChevronRight,
-  Sparkles
+  Sparkles,
+  Gamepad2
 } from 'lucide-react';
 import type { UserData } from '../../types';
 import type { ViewMode } from './ViewModeSwitcher';
@@ -51,6 +52,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
     { id: 'main', label: 'Beranda', icon: Leaf, badge: undefined },
     { id: 'map', label: 'Lokasi & Bank Sampah', icon: MapPin, badge: undefined },
     { id: 'daily_missions', label: 'Misi Harian', icon: Award, badge: 'Misi' },
+    { id: 'eco_game', label: 'Eco-Play Pixel', icon: Gamepad2, badge: 'Baru' },
     { id: 'leaderboard', label: 'Papan Peringkat', icon: Trophy, badge: 'Top 3' },
     { id: 'user_dashboard', label: 'Profil Saya', icon: User, badge: undefined },
     { id: 'redemption', label: 'Tukar Poin', icon: Gift, badge: undefined },
@@ -79,9 +81,6 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                 <span className="text-[#333333]">Neuro</span>
                 <span className="text-[#10b981]">Cycle</span>
               </h1>
-              <span className="text-[10px] font-black uppercase text-teal-800 bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-200">
-                Portal
-              </span>
             </div>
             <p className="text-[10px] text-stone-400 font-medium mt-1 truncate">
               Cerdas Memilah & Berkelanjutan
