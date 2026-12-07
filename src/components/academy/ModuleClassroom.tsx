@@ -206,7 +206,11 @@ export const ModuleClassroom: React.FC<ModuleClassroomProps> = ({
       initial={{ opacity: 0, x: 16 }}
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: -16 }}
-      className="fixed inset-0 bg-[#fafaf8] z-70 overflow-y-auto"
+      className={
+        isDesktop
+          ? 'w-full h-screen bg-[#fafaf8] overflow-y-auto'
+          : 'fixed inset-0 bg-[#fafaf8] z-70 overflow-y-auto'
+      }
     >
       <div className={isDesktop ? 'w-full min-h-full' : 'w-full max-w-md mx-auto min-h-full bg-[#fafaf8] shadow-2xl border-x border-stone-200/70'}>
       {/* Top Sticky Classroom Bar */}
