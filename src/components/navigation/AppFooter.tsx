@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Instagram, Leaf, Sparkles, ShieldCheck, ArrowUpRight } from 'lucide-react';
+import { Instagram, ArrowUpRight } from 'lucide-react';
 
 interface AppFooterProps {
   onNavigate?: (state: any) => void;
@@ -37,9 +37,6 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate, onScan, isDesk
                       <span className="text-[#333333]">Neuro</span>
                       <span className="text-[#10b981]">Cycle</span>
                     </h4>
-                    <span className="text-[10px] font-black uppercase text-teal-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                      PORTAL RESMI
-                    </span>
                   </div>
                   <p className="text-[11px] text-stone-400 font-medium">
                     Cerdas Memilah, Berkah Berkelanjutan
@@ -50,11 +47,6 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate, onScan, isDesk
               <p className="text-xs text-stone-600 leading-relaxed max-w-md pt-1">
                 Aplikasi pemilahan sampah pintar berbasis Artificial Intelligence di Indonesia. Bersama masyarakat dan Bank Sampah mitra mewujudkan bumi yang lebih hijau dan bernilai ekonomis.
               </p>
-
-              <div className="flex items-center gap-2 pt-1 text-[11px] text-emerald-700 font-bold">
-                <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span>Sistem AI Online • Deteksi Real-Time Aktif</span>
-              </div>
             </div>
 
             {/* Column 2: Navigasi Cepat (3 Cols) */}
@@ -71,7 +63,7 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate, onScan, isDesk
                         onClick={() => onNavigate('main')}
                         className="hover:text-emerald-700 transition-colors cursor-pointer"
                       >
-                        Beranda Portal
+                        Beranda
                       </button>
                     </li>
                     <li>
@@ -158,9 +150,6 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate, onScan, isDesk
                     <span className="text-[#333333]">Neuro</span>
                     <span className="text-[#10b981]">Cycle</span>
                   </h4>
-                  <span className="text-[10px] font-black uppercase text-teal-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 shrink-0">
-                    PORTAL
-                  </span>
                 </div>
                 <p className="text-[10px] text-stone-400 font-medium truncate">
                   Cerdas Memilah, Berkah Berkelanjutan
@@ -171,11 +160,6 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate, onScan, isDesk
             <p className="text-xs text-stone-600 leading-relaxed font-medium">
               Platform cerdas pemilahan sampah berbasis Artificial Intelligence. Bersama wujudkan bumi lebih hijau & bernilai.
             </p>
-
-            <div className="flex items-center gap-2 text-[10px] text-emerald-700 font-bold bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200/80 w-fit">
-              <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Sistem AI Online • Aktif</span>
-            </div>
 
             {/* Quick Menu (2 Columns Grid on Mobile) */}
             {onNavigate && (

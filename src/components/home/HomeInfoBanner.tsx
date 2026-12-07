@@ -72,12 +72,12 @@ export const HomeInfoBanner: React.FC<HomeInfoBannerProps> = ({
     // ── Slide 1: Pengenalan NeuroCycle & AI Detection ──
     {
       id: 'neurocycle-intro',
-      badge: 'PROJEK INOVASI BERKELANJUTAN',
+      badge: 'PILAH SAMPAH BERSAMA',
       badgeColor: 'text-[#0d9488]',
       badgeBg: 'bg-[#ECF8F3]',
       badgeBorder: 'border-[#CBECE0]',
       title: 'Selamat Datang di',
-      titleHighlight: 'NeuroCycle Portal',
+      titleHighlight: 'NeuroCycle',
       description:
         'Platform pemilahan sampah cerdas berbasis Artificial Intelligence. Deteksi kategori sampah instan dengan kamera AI, pahami panduan daur ulang yang tepat, dan mulailah langkah nyata melestarikan bumi!',
       primaryBtnText: 'Pindai Sampah AI',
@@ -92,7 +92,7 @@ export const HomeInfoBanner: React.FC<HomeInfoBannerProps> = ({
       statBadge: {
         icon: Sparkles,
         label: 'Akurasi Deteksi AI',
-        value: '98.5% Cerdas'
+        value: 'Deteksi Otomatis'
       }
     },
 

@@ -138,6 +138,7 @@ const InstitutionAdminDashboard = lazy(() => import('./components/institution/In
 const LeaderboardView = lazy(() => import('./components/leaderboard/LeaderboardView'));
 const AchievementModal = lazy(() => import('./components/leaderboard/AchievementModal'));
 const AdminDashboard = lazy(() => import('./components/admin/AdminDashboard'));
+const BersihKaliPixelGame = lazy(() => import('./components/games/BersihKaliPixelGame'));
 
 const LazyFallback = () => (
   <EcoLoader label="Memuat modul..." sublabel="Menyiapkan komponen NeuroCycle" />
@@ -150,7 +151,7 @@ type AppState =
   | 'map' | 'about' | 'scan_options' | 'admin_dashboard' | 'super_admin_dashboard' | 'institution_admin_dashboard' | 'partner_dashboard'
   | 'waste_bank_list' | 'waste_bank_calculate' | 'waste_bank_verify'
   | 'daily_missions' | 'welcome'
-  | 'quiz' | 'leaderboard' | 'umkm_dashboard';
+  | 'quiz' | 'leaderboard' | 'umkm_dashboard' | 'eco_game';
 
 interface NotificationItem {
   id: string;
@@ -2562,7 +2563,7 @@ const WelcomeScreen = ({ onStart }: { onStart: () => void }) => {
       caption: 'Aksi Komunitas & Bank Sampah',
     },
     {
-      tag: 'Pemindai AI Cerdas',
+      tag: 'Pemindai Sampah',
       title: 'Arahkan kamera, AI identifikasi jenis sampah',
       desc: 'Dalam hitungan detik, AI membaca material sampahmu dan memberi panduan pengolahan bernilai tinggi.',
       image: '/images/onboarding/onboarding_2.webp',
@@ -6032,10 +6033,7 @@ export default function App() {
                     <div className="flex items-center gap-2 mb-2">
                       <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider bg-white/15 text-white border border-white/25 px-3 py-1 rounded-full">
                         <Leaf size={12} />
-                        <span>Portal Pengguna</span>
-                      </span>
-                      <span className="text-[10px] font-bold text-white/90">
-                        Level {userData.level || 'Pemilah'}
+                        <span>Level {userData.level || 'Pemilah'}</span>
                       </span>
                     </div>
                     <h2 className="text-3xl font-display font-black tracking-tight text-white">
@@ -6113,7 +6111,7 @@ export default function App() {
                         <span className="text-[#333333]">Neuro</span>
                         <span className="text-[#10b981]">Cycle</span>
                       </h1>
-                      <p className="text-[11px] font-medium text-stone-500 truncate mt-0.5">{userData.email || user?.email || 'Portal Pengguna'}</p>
+                      <p className="text-[11px] font-medium text-stone-500 truncate mt-0.5">{userData.email || user?.email || 'Pengguna NeuroCycle'}</p>
                     </div>
                   </div>
 
@@ -6274,6 +6272,46 @@ export default function App() {
                 </div>
               </motion.div>
             </div>
+
+            {/* Eco-Play Pixel Mini Game Card (Khusus User Login Google) */}
+            {user && (
+              <motion.div
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.99 }}
+                onClick={() => setState('eco_game')}
+                className="mb-8 rounded-3xl overflow-hidden border border-emerald-200/90 bg-gradient-to-r from-[#ECF8F3] via-[#fafaf9] to-[#FEF6E6] shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col sm:flex-row items-stretch group"
+              >
+                <div className="sm:w-52 h-36 sm:h-auto shrink-0 relative overflow-hidden">
+                  <img
+                    src="/images/games/bersih_kali_pixel_cover.webp"
+                    alt="Bersih Kali Nusantara Pixel"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-emerald-600/95 text-white text-[10px] font-black uppercase tracking-wider shadow-xs">
+                    Mini Game 16-bit
+                  </span>
+                </div>
+                <div className="p-5 flex-1 flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-teal-700 bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200">
+                        Eco-Play Nusantara
+                      </span>
+                      <span className="text-[11px] font-bold text-amber-700">3 Stage • Pilah 3 Bak</span>
+                    </div>
+                    <h4 className="font-display font-black text-base sm:text-lg text-stone-900 group-hover:text-emerald-700 transition-colors">
+                      Bersih Kali Nusantara (Pixel Action)
+                    </h4>
+                    <p className="text-xs text-stone-600 font-medium mt-1 leading-relaxed">
+                      Turun ke danau kampung, angkut &amp; pilah sampah ke 3 bak warna, lalu pulihkan air dengan Eco-Enzyme &amp; teratai!
+                    </p>
+                  </div>
+                  <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#10b981] to-[#0d9488] text-white flex items-center justify-center shrink-0 shadow-sm group-hover:scale-110 transition-transform">
+                    <ChevronRight size={18} />
+                  </div>
+                </div>
+              </motion.div>
+            )}
 
 
             {/* Level Timeline */}
@@ -6982,6 +7020,16 @@ export default function App() {
             />
           </Suspense>
         )}
+
+        {state === 'eco_game' && user && (
+          <Suspense fallback={<LazyFallback />}>
+            <BersihKaliPixelGame
+              userId={user.uid}
+              userName={userData.displayName}
+              onBack={() => setState('main')}
+            />
+          </Suspense>
+        )}
       </AnimatePresence>
 
       <input
@@ -7015,6 +7063,7 @@ export default function App() {
         state !== 'daily_missions' && 
         state !== 'quiz' && 
         state !== 'leaderboard' &&
+        state !== 'eco_game' &&
         !showPartnerDashboard && 
         !showPartnerOnboard && 
         !showPartnerTx && 

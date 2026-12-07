@@ -14,6 +14,7 @@ import {
   Flame,
   Monitor,
   Smartphone,
+  Gamepad2,
 } from 'lucide-react';
 import type { UserData } from '../../types';
 import type { ViewMode } from './ViewModeSwitcher';
@@ -47,6 +48,7 @@ export const DesktopNav: React.FC<DesktopNavProps> = ({
     { id: 'main', label: 'Beranda', icon: Leaf },
     { id: 'map', label: 'Lokasi', icon: MapPin },
     { id: 'daily_missions', label: 'Misi', icon: Award },
+    { id: 'eco_game', label: 'Eco-Play', icon: Gamepad2 },
     { id: 'leaderboard', label: 'Peringkat', icon: Trophy },
     { id: 'user_dashboard', label: 'Profil', icon: User },
   ];
@@ -75,9 +77,6 @@ export const DesktopNav: React.FC<DesktopNavProps> = ({
                   <span className="text-[#333333]">Neuro</span>
                   <span className="text-[#10b981]">Cycle</span>
                 </h1>
-                <span className="text-[10px] font-black uppercase text-teal-800 bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-200">
-                  Portal
-                </span>
               </div>
               <p className="text-[10px] text-stone-400 font-medium mt-0.5">
                 Cerdas Memilah, Berkah Berkelanjutan
