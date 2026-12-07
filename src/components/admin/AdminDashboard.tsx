@@ -1305,28 +1305,29 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
   return (
     <div className="min-h-screen bg-[#fafaf9] flex flex-col font-sans">
       {/* Admin Header */}
-      <header className="bg-white border-b border-stone-200/80 px-6 py-4 sticky top-0 z-100">
-        <div className="max-w-[1440px] mx-auto flex justify-between items-center gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-[#fafaf9] border border-stone-200/80 p-1.5 flex items-center justify-center shadow-xs shrink-0">
+      <header className="bg-white border-b border-stone-200/80 px-4 sm:px-6 py-3.5 sm:py-4 sticky top-0 z-100">
+        <div className="max-w-[1440px] mx-auto flex justify-between items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-[#fafaf9] border border-stone-200/80 p-1.5 flex items-center justify-center shadow-xs shrink-0">
               <img src="/logo_NeuroCycle.webp" alt="NeuroCycle Logo" className="w-full h-full object-contain" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="text-lg sm:text-xl font-display font-black tracking-tight">
+                <h1 className="text-lg sm:text-xl font-display font-black tracking-tight truncate">
                   <span className="text-[#333333]">Neuro</span>
                   <span className="text-[#10b981]">Cycle</span>
                 </h1>
-                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#ECF8F3] text-[#0d9488] border border-[#CBECE0]">
+                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#ECF8F3] text-[#0d9488] border border-[#CBECE0] shrink-0">
                   Admin
                 </span>
               </div>
-              <p className="text-[10px] text-stone-400 font-bold uppercase tracking-[0.18em]">Pusat Kendali Ekosistem</p>
+              <p className="text-[10px] text-stone-400 font-bold uppercase tracking-[0.14em] sm:tracking-[0.18em] truncate">Pusat Kendali Ekosistem</p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onLogout}
-            className="flex items-center gap-2 px-5 py-2.5 bg-red-50 text-red-600 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-red-100 transition-all active:scale-95 cursor-pointer"
+            className="flex items-center gap-2 px-3.5 sm:px-5 py-2.5 bg-red-50 text-red-600 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-red-100 transition-all active:scale-95 cursor-pointer shrink-0"
           >
             <LogOut size={15} />
             <span>Logout</span>

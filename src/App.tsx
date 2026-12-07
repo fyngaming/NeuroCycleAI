@@ -4419,8 +4419,12 @@ export default function App() {
           : 'w-full max-w-md mx-auto pb-32 shadow-2xl relative border-x border-stone-200/60 overflow-x-hidden'
       }`}
     >
-      {/* Global View Mode Switcher: hanya tampil sebagai floating pill di Mobile Mode atau halaman login/welcome */}
-      {(!isDesktop || state === 'login' || state === 'welcome') && (
+      {/* Global View Mode Switcher: hanya tampil sebagai floating pill di Mobile Mode atau halaman login/welcome (tidak menutupi header dashboard admin/staff) */}
+      {(!isDesktop || state === 'login' || state === 'welcome') &&
+        state !== 'admin_dashboard' &&
+        state !== 'super_admin_dashboard' &&
+        state !== 'institution_admin_dashboard' &&
+        state !== 'partner_dashboard' && (
         <ViewModeSwitcher currentMode={viewMode} onToggle={handleToggleViewMode} />
       )}
 
