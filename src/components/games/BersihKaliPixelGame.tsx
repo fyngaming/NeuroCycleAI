@@ -39,6 +39,7 @@ import { retroAudio } from './retroAudio';
 interface BersihKaliPixelGameProps {
   userId: string;
   userName?: string;
+  isDesktop?: boolean;
   onBack: () => void;
   onPointsEarned?: (grantedNp: number) => void;
 }
@@ -439,16 +440,24 @@ const createCareSpotsForStage = (st: StageConfig): CareSpot[] => [
 export const BersihKaliPixelGame: React.FC<BersihKaliPixelGameProps> = ({
   userId,
   userName,
+  isDesktop = true,
   onBack,
   onPointsEarned,
 }) => {
   const gameContainerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const joystickRef = useRef<HTMLDivElement | null>(null);
+  const joyActiveRef = useRef(false);
   const isPointerDraggingRef = useRef(false);
   const mapImgsRef = useRef<Record<string, HTMLImageElement>>({});
   const waterMasksRef = useRef<Record<string, HTMLCanvasElement>>({});
   const [mapsReady, setMapsReady] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isNarrowScreen, setIsNarrowScreen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
+  const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
+  const isCompactMobile = !isDesktop || isNarrowScreen;
 
   const [stats, setStats] = useState<MiniGameStats>(createDefaultMiniGameStats);
   const [selectedOutfit, setSelectedOutfit] = useState<VolunteerOutfitId>('green');
@@ -524,6 +533,7 @@ export const BersihKaliPixelGame: React.FC<BersihKaliPixelGameProps> = ({
       target: null as { x: number; y: number } | null,
     },
     keys: { up: false, down: false, left: false, right: false },
+    joyVec: { vx: 0, vy: 0 },
     trash: [] as TrashEntity[],
     careSpots: [] as CareSpot[],
     powerUps: [] as PowerUpEntity[],
@@ -695,6 +705,8 @@ export const BersihKaliPixelGame: React.FC<BersihKaliPixelGameProps> = ({
         target: null,
       };
       g.activeTimers = { boots: 0, net: 0, npc: 0 };
+      g.joyVec = { vx: 0, vy: 0 };
+      setJoyKnob({ x: 0, y: 0 });
       g.npc = {
         active: false,
         x: st.spawnPos.x,
@@ -918,6 +930,11 @@ export const BersihKaliPixelGame: React.FC<BersihKaliPixelGameProps> = ({
         if (g.keys.right) vx += 1;
         if (g.keys.up) vy -= 1;
         if (g.keys.down) vy += 1;
+
+        if (vx === 0 && vy === 0 && (g.joyVec.vx !== 0 || g.joyVec.vy !== 0)) {
+          vx = g.joyVec.vx;
+          vy = g.joyVec.vy;
+        }
 
         if (vx === 0 && vy === 0 && g.player.target) {
           const dx = g.player.target.x - g.player.x;
@@ -1730,9 +1747,60 @@ export const BersihKaliPixelGame: React.FC<BersihKaliPixelGameProps> = ({
 
   useEffect(() => {
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    const onResize = () => setIsNarrowScreen(window.innerWidth < 640);
     document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
+    window.addEventListener('resize', onResize);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('resize', onResize);
+    };
   }, []);
+
+  const updateJoystick = (clientX: number, clientY: number) => {
+    const el = joystickRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const maxR = rect.width * 0.36;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(dist, maxR);
+    const angle = Math.atan2(dy, dx);
+    const kx = Math.cos(angle) * clamped;
+    const ky = Math.sin(angle) * clamped;
+    setJoyKnob({ x: kx, y: ky });
+
+    if (dist > 6) {
+      gameRef.current.player.target = null;
+      gameRef.current.joyVec = { vx: Math.cos(angle), vy: Math.sin(angle) };
+    } else {
+      gameRef.current.joyVec = { vx: 0, vy: 0 };
+    }
+  };
+
+  const handleJoyDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!gameRef.current.running) return;
+    joyActiveRef.current = true;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    updateJoystick(e.clientX, e.clientY);
+  };
+
+  const handleJoyMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!joyActiveRef.current || !gameRef.current.running) return;
+    updateJoystick(e.clientX, e.clientY);
+  };
+
+  const handleJoyUp = () => {
+    joyActiveRef.current = false;
+    gameRef.current.joyVec = { vx: 0, vy: 0 };
+    setJoyKnob({ x: 0, y: 0 });
+  };
 
   const toggleFullscreen = async () => {
     const el = gameContainerRef.current;
@@ -1973,7 +2041,7 @@ export const BersihKaliPixelGame: React.FC<BersihKaliPixelGameProps> = ({
           {/* 16:9 Native 480x270 Stardew Pixel Viewport */}
           <div
             className={`relative w-full bg-[#4e9137] overflow-hidden ${
-              screen === 'playing' ? 'aspect-video' : 'sm:aspect-video'
+              screen === 'playing' || !isCompactMobile ? 'aspect-video' : ''
             }`}
           >
             <canvas
@@ -1986,23 +2054,31 @@ export const BersihKaliPixelGame: React.FC<BersihKaliPixelGameProps> = ({
               onPointerCancel={handleCanvasPointerUp}
               onContextMenu={(e) => e.preventDefault()}
               className={`w-full h-full cursor-pointer touch-none select-none ${
-                screen !== 'playing' ? 'hidden sm:block' : 'block'
+                screen !== 'playing' && isCompactMobile ? 'hidden' : 'block'
               }`}
               style={{ imageRendering: 'pixelated' }}
             />
 
             {/* Desktop Stardew Floating Karung Hotbar (hidden on mobile so river stays 100% clear) */}
-            {screen === 'playing' && (
-              <div className="hidden sm:flex absolute bottom-2 left-1/2 -translate-x-1/2 z-10 items-center gap-1.5 bg-[#d8964b] border-[3px] border-[#6b3714] rounded-lg px-2 py-1 shadow-lg">
+            {screen === 'playing' && !isCompactMobile && (
+              <div className="flex absolute bottom-2 left-1/2 -translate-x-1/2 z-10 items-center gap-1.5 bg-[#d8964b] border-[3px] border-[#6b3714] rounded-lg px-2 py-1 shadow-lg">
                 {renderKarungSlots()}
               </div>
             )}
 
             {/* START OVERLAY (Tabs: Main | Pos Alat | Jurnal Sungai) */}
             {screen === 'start' && (
-              <div className="relative sm:absolute sm:inset-0 z-20 bg-[#3b2412]/70 sm:bg-[#3b2412]/65 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-3 overflow-y-auto">
+              <div
+                className={
+                  isCompactMobile
+                    ? 'relative z-20 bg-[#3b2412]/75 p-2.5 flex items-center justify-center'
+                    : 'absolute inset-0 z-20 bg-[#3b2412]/65 backdrop-blur-[2px] flex items-center justify-center p-3 overflow-y-auto'
+                }
+              >
                 <div
-                  className="bg-[#f8e5be] border-[3px] sm:border-[4px] border-[#6b3714] rounded-2xl p-3 sm:p-4 max-w-xl w-full text-center space-y-2.5 sm:max-h-full sm:overflow-y-auto"
+                  className={`bg-[#f8e5be] border-[3px] sm:border-[4px] border-[#6b3714] rounded-2xl p-3 sm:p-4 max-w-xl w-full text-center space-y-2.5 ${
+                    isCompactMobile ? '' : 'max-h-full overflow-y-auto'
+                  }`}
                   style={{ boxShadow: 'inset 0 0 0 3px #e0a058, 0 16px 36px rgba(0,0,0,0.4)' }}
                 >
                   {/* Top Tab Bar + Koin Aksi */}
@@ -2287,7 +2363,13 @@ export const BersihKaliPixelGame: React.FC<BersihKaliPixelGameProps> = ({
 
             {/* WIN OVERLAY */}
             {screen === 'win' && winSummary && (
-              <div className="relative sm:absolute sm:inset-0 z-20 bg-[#3b2412]/70 sm:bg-[#3b2412]/65 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4">
+              <div
+                className={
+                  isCompactMobile
+                    ? 'relative z-20 bg-[#3b2412]/75 p-3 flex items-center justify-center'
+                    : 'absolute inset-0 z-20 bg-[#3b2412]/65 backdrop-blur-[2px] flex items-center justify-center p-4'
+                }
+              >
                 <div
                   className="bg-[#f8e5be] border-[3px] sm:border-[4px] border-[#6b3714] rounded-2xl p-4 sm:p-5 max-w-md w-full text-center space-y-3"
                   style={{ boxShadow: 'inset 0 0 0 3px #e0a058, 0 16px 36px rgba(0,0,0,0.4)' }}
@@ -2359,8 +2441,8 @@ export const BersihKaliPixelGame: React.FC<BersihKaliPixelGameProps> = ({
           </div>
 
           {/* Mobile Dedicated Karung Hotbar Strip (keeps 100% of river unobstructed on portrait phones) */}
-          {screen === 'playing' && (
-            <div className="flex sm:hidden items-center justify-between gap-2 bg-[#e2b476] border-t-[3px] border-[#8c4a1c] px-2.5 py-2">
+          {screen === 'playing' && isCompactMobile && (
+            <div className="flex items-center justify-between gap-2 bg-[#e2b476] border-t-[3px] border-[#8c4a1c] px-2.5 py-2">
               <span className="text-[10px] font-black uppercase tracking-wider text-[#4a270d] shrink-0">
                 Karung ({hudBag.length}/{hudMaxBag})
               </span>
@@ -2371,72 +2453,173 @@ export const BersihKaliPixelGame: React.FC<BersihKaliPixelGameProps> = ({
           )}
 
           {/* Controls Bar */}
-          <div className="bg-[#f3dbb0] border-t-[3px] border-[#8c4a1c] px-3 py-2.5 sm:px-4 sm:py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div className="text-[11px] sm:text-xs text-[#5c3314] font-semibold max-w-md leading-relaxed text-center sm:text-left">
-              <strong className="text-[#3b2412]">Kontrol:</strong>{' '}
-              <span className="hidden sm:inline">
-                <strong>WASD / Panah</strong>, <strong>klik/geser peta</strong>, atau <strong>D-Pad</strong>.{' '}
-              </span>
-              <span className="sm:hidden">
-                <strong>Geser/tap di sungai</strong> atau pakai <strong>D-Pad</strong>.{' '}
-              </span>
-              Pilah ke 3 Bak (<span className="text-emerald-700 font-extrabold">Hijau</span>,{' '}
-              <span className="text-amber-700 font-extrabold">Kuning</span>,{' '}
-              <span className="text-red-700 font-extrabold">Merah</span>) &amp; mampir ke Pos Minum kelapa saat energi menipis!
-            </div>
+          {isCompactMobile ? (
+            screen === 'playing' && (
+              <div className="bg-[#f3dbb0] border-t-[3px] border-[#8c4a1c] px-3 py-3 space-y-2.5">
+                {/* Compact Legend Pills for Mobile */}
+                <div className="flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-extrabold text-[#4a270d]">
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-500 text-emerald-800">
+                    Bak Hijau: Organik
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-500 text-amber-800">
+                    Kuning: Anorganik
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-red-100 border border-red-500 text-red-800">
+                    Merah: B3
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-[#fff6e0] border border-[#8c4a1c] text-[#6b3714]">
+                    Kelapa: +Energi
+                  </span>
+                </div>
 
-            <div
-              className="grid grid-cols-3 grid-rows-2 gap-1.5 w-[156px] sm:w-[132px] shrink-0 select-none touch-none"
-              onContextMenu={(e) => e.preventDefault()}
-            >
-              <div />
-              <button
-                type="button"
-                aria-label="Gerak Atas"
-                onPointerDown={() => setDir('up', true)}
-                onPointerUp={() => setDir('up', false)}
-                onPointerLeave={() => setDir('up', false)}
-                onPointerCancel={() => setDir('up', false)}
-                className="h-12 sm:h-9 rounded-xl sm:rounded-lg border-2 border-[#6b3714] bg-[#fff6e0] font-black text-base sm:text-sm text-[#4a270d] active:bg-[#fde68a] active:scale-95 cursor-pointer touch-none select-none"
+                {/* Ergonomic Mobile Touch Deck: Left Analog Thumbstick + Right Large D-Pad */}
+                <div
+                  className="flex items-center justify-between gap-3 pt-1 select-none touch-none"
+                  onContextMenu={(e) => e.preventDefault()}
+                >
+                  {/* Virtual 360° Analog Joystick */}
+                  <div className="flex flex-col items-center gap-1">
+                    <div
+                      ref={joystickRef}
+                      onPointerDown={handleJoyDown}
+                      onPointerMove={handleJoyMove}
+                      onPointerUp={handleJoyUp}
+                      onPointerCancel={handleJoyUp}
+                      className="relative w-28 h-28 rounded-full bg-[#e2b476] border-[3px] border-[#6b3714] shadow-inner flex items-center justify-center touch-none select-none cursor-grab active:cursor-grabbing"
+                    >
+                      <div className="w-16 h-16 rounded-full border-2 border-dashed border-[#8c4a1c]/50 pointer-events-none" />
+                      <div
+                        className="absolute w-12 h-12 rounded-full bg-gradient-to-b from-[#fff6e0] to-[#d9944a] border-[3px] border-[#6b3714] shadow-md pointer-events-none transition-transform duration-75"
+                        style={{
+                          transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)`,
+                        }}
+                      />
+                    </div>
+                    <span className="text-[10px] font-black text-[#6b3714] uppercase tracking-wider">
+                      Analog 360°
+                    </span>
+                  </div>
+
+                  {/* Large Ergonomic D-Pad */}
+                  <div className="flex flex-col items-center gap-1">
+                    <div className="grid grid-cols-3 grid-rows-2 gap-1.5 w-[156px] shrink-0 select-none touch-none">
+                      <div />
+                      <button
+                        type="button"
+                        aria-label="Gerak Atas"
+                        onPointerDown={() => setDir('up', true)}
+                        onPointerUp={() => setDir('up', false)}
+                        onPointerLeave={() => setDir('up', false)}
+                        onPointerCancel={() => setDir('up', false)}
+                        className="h-12 rounded-xl border-2 border-[#6b3714] bg-[#fff6e0] shadow-xs font-black text-base text-[#4a270d] active:bg-[#fde68a] active:scale-95 cursor-pointer touch-none select-none"
+                      >
+                        ▲
+                      </button>
+                      <div />
+                      <button
+                        type="button"
+                        aria-label="Gerak Kiri"
+                        onPointerDown={() => setDir('left', true)}
+                        onPointerUp={() => setDir('left', false)}
+                        onPointerLeave={() => setDir('left', false)}
+                        onPointerCancel={() => setDir('left', false)}
+                        className="h-12 rounded-xl border-2 border-[#6b3714] bg-[#fff6e0] shadow-xs font-black text-base text-[#4a270d] active:bg-[#fde68a] active:scale-95 cursor-pointer touch-none select-none"
+                      >
+                        ◀
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Gerak Bawah"
+                        onPointerDown={() => setDir('down', true)}
+                        onPointerUp={() => setDir('down', false)}
+                        onPointerLeave={() => setDir('down', false)}
+                        onPointerCancel={() => setDir('down', false)}
+                        className="h-12 rounded-xl border-2 border-[#6b3714] bg-[#fff6e0] shadow-xs font-black text-base text-[#4a270d] active:bg-[#fde68a] active:scale-95 cursor-pointer touch-none select-none"
+                      >
+                        ▼
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Gerak Kanan"
+                        onPointerDown={() => setDir('right', true)}
+                        onPointerUp={() => setDir('right', false)}
+                        onPointerLeave={() => setDir('right', false)}
+                        onPointerCancel={() => setDir('right', false)}
+                        className="h-12 rounded-xl border-2 border-[#6b3714] bg-[#fff6e0] shadow-xs font-black text-base text-[#4a270d] active:bg-[#fde68a] active:scale-95 cursor-pointer touch-none select-none"
+                      >
+                        ▶
+                      </button>
+                    </div>
+                    <span className="text-[10px] font-black text-[#6b3714] uppercase tracking-wider">
+                      D-Pad / Tap Sungai
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )
+          ) : (
+            <div className="bg-[#f3dbb0] border-t-[3px] border-[#8c4a1c] px-4 py-3 flex items-center justify-between gap-3">
+              <div className="text-xs text-[#5c3314] font-semibold max-w-md leading-relaxed text-left">
+                <strong className="text-[#3b2412]">Kontrol:</strong>{' '}
+                <strong>WASD / Panah</strong>, <strong>klik/geser peta</strong>, atau <strong>D-Pad</strong>.{' '}
+                Pilah ke 3 Bak (<span className="text-emerald-700 font-extrabold">Hijau</span>,{' '}
+                <span className="text-amber-700 font-extrabold">Kuning</span>,{' '}
+                <span className="text-red-700 font-extrabold">Merah</span>) &amp; mampir ke Pos Minum kelapa saat energi menipis!
+              </div>
+
+              <div
+                className="grid grid-cols-3 grid-rows-2 gap-1.5 w-[132px] shrink-0 select-none touch-none"
+                onContextMenu={(e) => e.preventDefault()}
               >
-                ▲
-              </button>
-              <div />
-              <button
-                type="button"
-                aria-label="Gerak Kiri"
-                onPointerDown={() => setDir('left', true)}
-                onPointerUp={() => setDir('left', false)}
-                onPointerLeave={() => setDir('left', false)}
-                onPointerCancel={() => setDir('left', false)}
-                className="h-12 sm:h-9 rounded-xl sm:rounded-lg border-2 border-[#6b3714] bg-[#fff6e0] font-black text-base sm:text-sm text-[#4a270d] active:bg-[#fde68a] active:scale-95 cursor-pointer touch-none select-none"
-              >
-                ◀
-              </button>
-              <button
-                type="button"
-                aria-label="Gerak Bawah"
-                onPointerDown={() => setDir('down', true)}
-                onPointerUp={() => setDir('down', false)}
-                onPointerLeave={() => setDir('down', false)}
-                onPointerCancel={() => setDir('down', false)}
-                className="h-12 sm:h-9 rounded-xl sm:rounded-lg border-2 border-[#6b3714] bg-[#fff6e0] font-black text-base sm:text-sm text-[#4a270d] active:bg-[#fde68a] active:scale-95 cursor-pointer touch-none select-none"
-              >
-                ▼
-              </button>
-              <button
-                type="button"
-                aria-label="Gerak Kanan"
-                onPointerDown={() => setDir('right', true)}
-                onPointerUp={() => setDir('right', false)}
-                onPointerLeave={() => setDir('right', false)}
-                onPointerCancel={() => setDir('right', false)}
-                className="h-12 sm:h-9 rounded-xl sm:rounded-lg border-2 border-[#6b3714] bg-[#fff6e0] font-black text-base sm:text-sm text-[#4a270d] active:bg-[#fde68a] active:scale-95 cursor-pointer touch-none select-none"
-              >
-                ▶
-              </button>
+                <div />
+                <button
+                  type="button"
+                  aria-label="Gerak Atas"
+                  onPointerDown={() => setDir('up', true)}
+                  onPointerUp={() => setDir('up', false)}
+                  onPointerLeave={() => setDir('up', false)}
+                  onPointerCancel={() => setDir('up', false)}
+                  className="h-9 rounded-lg border-2 border-[#6b3714] bg-[#fff6e0] font-black text-sm text-[#4a270d] active:bg-[#fde68a] active:scale-95 cursor-pointer touch-none select-none"
+                >
+                  ▲
+                </button>
+                <div />
+                <button
+                  type="button"
+                  aria-label="Gerak Kiri"
+                  onPointerDown={() => setDir('left', true)}
+                  onPointerUp={() => setDir('left', false)}
+                  onPointerLeave={() => setDir('left', false)}
+                  onPointerCancel={() => setDir('left', false)}
+                  className="h-9 rounded-lg border-2 border-[#6b3714] bg-[#fff6e0] font-black text-sm text-[#4a270d] active:bg-[#fde68a] active:scale-95 cursor-pointer touch-none select-none"
+                >
+                  ◀
+                </button>
+                <button
+                  type="button"
+                  aria-label="Gerak Bawah"
+                  onPointerDown={() => setDir('down', true)}
+                  onPointerUp={() => setDir('down', false)}
+                  onPointerLeave={() => setDir('down', false)}
+                  onPointerCancel={() => setDir('down', false)}
+                  className="h-9 rounded-lg border-2 border-[#6b3714] bg-[#fff6e0] font-black text-sm text-[#4a270d] active:bg-[#fde68a] active:scale-95 cursor-pointer touch-none select-none"
+                >
+                  ▼
+                </button>
+                <button
+                  type="button"
+                  aria-label="Gerak Kanan"
+                  onPointerDown={() => setDir('right', true)}
+                  onPointerUp={() => setDir('right', false)}
+                  onPointerLeave={() => setDir('right', false)}
+                  onPointerCancel={() => setDir('right', false)}
+                  className="h-9 rounded-lg border-2 border-[#6b3714] bg-[#fff6e0] font-black text-sm text-[#4a270d] active:bg-[#fde68a] active:scale-95 cursor-pointer touch-none select-none"
+                >
+                  ▶
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

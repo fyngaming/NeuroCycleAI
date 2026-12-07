@@ -4883,9 +4883,11 @@ export default function App() {
                 whileHover={{ y: -2 }}
                 whileTap={{ scale: 0.99 }}
                 onClick={() => setState('eco_game')}
-                className="mb-8 rounded-3xl overflow-hidden border border-emerald-200/90 bg-gradient-to-r from-[#ECF8F3] via-[#fafaf9] to-[#FEF6E6] shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col sm:flex-row items-stretch group"
+                className={`mb-8 rounded-3xl overflow-hidden border border-emerald-200/90 bg-gradient-to-r from-[#ECF8F3] via-[#fafaf9] to-[#FEF6E6] shadow-xs hover:shadow-md transition-all cursor-pointer flex items-stretch group ${
+                  isDesktop ? 'flex-row' : 'flex-col'
+                }`}
               >
-                <div className="sm:w-52 h-36 sm:h-auto shrink-0 relative overflow-hidden">
+                <div className={`${isDesktop ? 'w-52 h-auto' : 'w-full h-40'} shrink-0 relative overflow-hidden`}>
                   <img
                     src="/images/games/bersih_kali_pixel_cover.webp"
                     alt="Bersih Kali Nusantara Pixel"
@@ -4895,15 +4897,15 @@ export default function App() {
                     Mini Game 16-bit
                   </span>
                 </div>
-                <div className="p-5 flex-1 flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-[11px] font-black uppercase tracking-wider text-teal-700 bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200">
+                <div className={`${isDesktop ? 'p-5' : 'p-4'} flex-1 min-w-0 flex items-center justify-between gap-3`}>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-teal-700 bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200">
                         Eco-Play Nusantara
                       </span>
                       <span className="text-[11px] font-bold text-amber-700">3 Stage • Pilah 3 Bak</span>
                     </div>
-                    <h4 className="font-display font-black text-base sm:text-lg text-stone-900 group-hover:text-emerald-700 transition-colors">
+                    <h4 className={`font-display font-black ${isDesktop ? 'text-lg' : 'text-base'} text-stone-900 group-hover:text-emerald-700 transition-colors leading-snug`}>
                       Bersih Kali Nusantara (Pixel Action)
                     </h4>
                     <p className="text-xs text-stone-600 font-medium mt-1 leading-relaxed">
@@ -5098,11 +5100,11 @@ export default function App() {
                 Lainnya
               </button>
             </div>
-            <div className="grid gap-3">
+            <div className="grid grid-cols-1 gap-3 min-w-0">
               {SEED_ACADEMY_MODULES.slice(0, 3).map((article) => (
                 <div
                   key={article.id}
-                  className="bg-white p-4 rounded-3xl shadow-sm border border-stone-100 flex items-center gap-4 cursor-pointer hover:bg-stone-50 transition-colors"
+                  className="w-full min-w-0 overflow-hidden bg-white p-4 rounded-3xl shadow-sm border border-stone-100 flex items-center gap-3.5 cursor-pointer hover:bg-stone-50 transition-colors"
                   onClick={() => {
                     const tracks = academyTracksCache.length > 0 ? academyTracksCache : buildAcademyTracks([]);
                     const matchedTrack = tracks.find((t) => t.id === article.trackId) || tracks[0];
@@ -5116,8 +5118,8 @@ export default function App() {
                     {IconMap[article.icon] && React.createElement(IconMap[article.icon], { className: 'text-emerald-600' })}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <h4 className="font-bold text-stone-800 text-sm mb-0.5 truncate">{article.title}</h4>
-                    <p className="text-[10px] text-stone-400 line-clamp-1">{article.excerpt}</p>
+                    <h4 className="font-bold text-stone-800 text-sm mb-0.5 leading-snug line-clamp-2">{article.title}</h4>
+                    <p className="text-[11px] text-stone-400 line-clamp-1">{article.excerpt}</p>
                   </div>
                   <ChevronRight size={16} className="text-stone-300 shrink-0" />
                 </div>
@@ -5572,6 +5574,7 @@ export default function App() {
             <BersihKaliPixelGame
               userId={user.uid}
               userName={userData.displayName}
+              isDesktop={isDesktop}
               onBack={() => setState('main')}
               onPointsEarned={(grantedNp) => {
                 feedback.toast.success(`+${grantedNp} NeuroPoints dari Bersih Kali Nusantara masuk ke akunmu!`);
