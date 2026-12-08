@@ -26,7 +26,7 @@ export { genAI };
 // Fungsi untuk memverifikasi label sampah menggunakan Gemini
 export async function verifyWasteLabel(base64Image: string, detectedLabel: string): Promise<string | null> {
   try {
-    const model = genAI.getGenerativeModel({ model: 'gemini-3.5-flash-lite' });
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
     const cleanBase64 = base64Image.replace(/^data:image\/\w+;base64,/, '');
     const prompt = `Apakah label "${detectedLabel}" tepat untuk gambar ini? Berikan nama kategori sampah yang paling tepat dalam Bahasa Indonesia, satu kata saja. Jika tidak cocok, beri label yang lebih sesuai.`;
     const result = await model.generateContent([
@@ -73,9 +73,9 @@ export interface WasteAnalysis {
 }
 
 const IMAGE_ANALYSIS_MODELS = [
+  "gemini-2.5-flash",
   "gemini-3.5-flash-lite",
   "gemini-flash-latest",
-  "gemini-3.8-flash",
 ];
 
 let localVisionModelPromise: Promise<any> | null = null;
@@ -1466,10 +1466,11 @@ LANGKAH 5 — BUAT NAMA SPESIFIK DALAM BAHASA INDONESIA:
 
 == ATURAN PENTING ==
 - Jangan gunakan nama bahasa Inggris untuk field "name" — WAJIB dalam Bahasa Indonesia
-- Untuk gambar tumpukan sampah campuran: pilih kategori material yang paling DOMINAN secara visual
-- Sisa makanan/bekas masak → SELALU "Residu", BUKAN "Organik"
-- Buah/sayuran SEGAR dan UTUH → "Organik"
-- accuracy harus REALISTIS: 0.75-0.95 untuk objek jelas, 0.60-0.74 untuk gambar buram/campuran
+- Jika foto menunjukkan piring/wadah berisi SISA MAKANAN (nasi, sayur, lauk, saus, tisu bekas makan) meskipun terlihat sendok/garpu/piring di sampingnya, fokus identifikasi pada SAMPAH SISA MAKANAN tersebut (kategori "Residu" atau "Organik" jika murni sisa sayur/buah alami), JANGAN mengklasifikasikannya sebagai "Logam" hanya karena ada sendok/garpu!
+- Untuk gambar tumpukan sampah campuran: pilih kategori material yang paling DOMINAN secara visual dan uraikan semua komponen yang terlihat di "composition" (total 100%)
+- Sisa makanan matang, lauk berminyak, saus sachet kotor, tisu kotor bekas makan → SELALU "Residu" (recyclable: false), BUKAN "Organik" atau "Logam"
+- Buah/sayuran SEGAR/mentah, kulit buah, daun, ranting → "Organik"
+- accuracy harus REALISTIS: 0.80-0.95 untuk objek jelas, 0.65-0.79 untuk gambar buram/campuran
 
 Kembalikan HANYA JSON dengan struktur berikut (tanpa teks lain):
 {
@@ -1523,7 +1524,7 @@ Kembalikan HANYA JSON dengan struktur berikut (tanpa teks lain):
       if (parsed.isNotWaste || parsed.category === "Bukan Sampah") {
         throw new Error("BUKAN_SAMPAH: Objek yang dipindai bukan merupakan sampah. Mohon pindaikan barang bekas atau sampah yang dapat didaur ulang.");
       }
-      return normalizeWasteAnalysis(parsed, 0.88);
+      return normalizeWasteAnalysis(parsed, parsed.accuracy || 0.88);
     } catch (e: any) {
       if (e?.message?.includes('BUKAN_SAMPAH')) throw e;
       errors.push(`${modelName}: ${e?.message || e}`);
