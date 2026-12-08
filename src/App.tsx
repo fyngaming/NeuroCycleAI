@@ -3186,6 +3186,56 @@ export default function App() {
   const seenNotificationIdsRef = useRef<Set<string>>(new Set());
   const notificationsBootstrappedRef = useRef(false);
   const authHandledRef = useRef(false);
+  const [voucherRedeemedAlert, setVoucherRedeemedAlert] = useState<{
+    code: string;
+    title: string;
+    umkmName?: string;
+    points?: number;
+    usedAt?: string;
+  } | null>(null);
+  const prevVoucherStatusRef = useRef<Record<string, string>>({});
+  const voucherInitDoneRef = useRef(false);
+
+  // Dengarkan status issued_vouchers secara real-time: tampilkan pop-up saat UMKM selesai scan QR voucher user
+  useEffect(() => {
+    voucherInitDoneRef.current = false;
+    prevVoucherStatusRef.current = {};
+    const uid = user?.uid || userData.uid;
+    if (!uid) return;
+
+    const q = query(collection(db, 'issued_vouchers'), where('userUid', '==', uid));
+    const unsub = onSnapshot(q, (snap) => {
+      let newlyRedeemed: { code: string; title: string; umkmName?: string; points?: number; usedAt?: string } | null = null;
+
+      snap.docs.forEach((d) => {
+        const data = d.data();
+        const code = data.code as string | undefined;
+        const status = (data.status as string) || 'issued';
+        if (!code) return;
+
+        if (voucherInitDoneRef.current && status === 'used' && prevVoucherStatusRef.current[code] !== 'used') {
+          newlyRedeemed = {
+            code,
+            title: data.title || 'E-Voucher UMKM',
+            umkmName: data.umkmName || 'Mitra UMKM',
+            points: Number(data.points || 0),
+            usedAt: data.usedAt,
+          };
+        }
+        prevVoucherStatusRef.current[code] = status;
+      });
+
+      voucherInitDoneRef.current = true;
+
+      if (newlyRedeemed) {
+        const redeemed = newlyRedeemed as { code: string; title: string; umkmName?: string; points?: number; usedAt?: string };
+        setIssuedEVoucher((curr) => (curr && curr.code === redeemed.code ? null : curr));
+        setVoucherRedeemedAlert(redeemed);
+      }
+    });
+
+    return () => unsub();
+  }, [user?.uid, userData.uid]);
 
   // Simpan ID setoran yang popup "Setoran Berhasil" sudah pernah ditampilkan.
   // Disimpan di localStorage supaya popup hanya muncul 1x per setoran,
@@ -5853,6 +5903,86 @@ export default function App() {
           setState('user_dashboard');
         }}
       />
+
+      <AnimatePresence>
+        {voucherRedeemedAlert && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-stone-950/75 backdrop-blur-sm z-[450] flex items-center justify-center p-4"
+            onClick={() => setVoucherRedeemedAlert(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0, y: 20 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.9, opacity: 0, y: 20 }}
+              transition={{ type: 'spring', damping: 24, stiffness: 280 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-[36px] p-7 max-w-sm w-full shadow-2xl border border-emerald-100 text-center relative overflow-hidden"
+            >
+              <button
+                type="button"
+                onClick={() => setVoucherRedeemedAlert(null)}
+                aria-label="Tutup notifikasi voucher"
+                className="absolute top-4 right-4 p-2 bg-stone-50 text-stone-400 rounded-2xl hover:text-stone-600 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+
+              <div className="w-20 h-20 bg-gradient-to-br from-emerald-500 to-teal-600 text-white rounded-3xl flex items-center justify-center mx-auto mb-5 shadow-lg shadow-emerald-500/25">
+                <CheckCircle2 size={42} />
+              </div>
+
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-black uppercase tracking-widest mb-2">
+                Terverifikasi Mitra UMKM
+              </span>
+              <h3 className="text-2xl font-display font-black text-stone-900 mb-2">
+                Voucher Berhasil Diklaim!
+              </h3>
+              <p className="text-stone-500 text-sm leading-relaxed mb-5">
+                QR voucher Anda telah berhasil dipindai dan dikonfirmasi oleh{' '}
+                <strong className="text-stone-800">{voucherRedeemedAlert.umkmName || 'Mitra UMKM'}</strong>.
+              </p>
+
+              <div className="bg-stone-50 border border-stone-200/80 rounded-3xl p-4 mb-6 text-left space-y-2.5">
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">Promo</span>
+                  <span className="text-xs font-black text-stone-800 text-right">{voucherRedeemedAlert.title}</span>
+                </div>
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">Kode</span>
+                  <span className="text-xs font-mono font-black text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+                    {voucherRedeemedAlert.code}
+                  </span>
+                </div>
+                {voucherRedeemedAlert.usedAt && (
+                  <div className="flex justify-between items-center gap-2 pt-2 border-t border-stone-200/70">
+                    <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">Waktu Klaim</span>
+                    <span className="text-[11px] font-bold text-stone-600">
+                      {new Date(voucherRedeemedAlert.usedAt).toLocaleString('id-ID', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setVoucherRedeemedAlert(null)}
+                className="w-full py-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white rounded-2xl font-black text-sm hover:from-emerald-700 hover:to-teal-700 active:scale-95 transition-all shadow-lg shadow-emerald-600/20 cursor-pointer"
+              >
+                Selesai
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {depositApprovalAlert && (
