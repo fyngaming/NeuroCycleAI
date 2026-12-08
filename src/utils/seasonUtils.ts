@@ -56,6 +56,14 @@ export function getSeasonLabel(referenceDate: Date = new Date()): string {
 }
 
 /**
+ * Mengecek apakah saat ini berada di jendela klaim akhir pekan (Hari Minggu, 00:00 - 23:59)
+ * sebelum reset mingguan pada Senin 00:00.
+ */
+export function isWeekendClaimWindow(now: Date = new Date()): boolean {
+  return now.getDay() === 0;
+}
+
+/**
  * Menghitung sisa waktu hingga reset mingguan (Minggu 23:59:59).
  */
 export function getTimeUntilWeeklyReset(now: Date = new Date()): {

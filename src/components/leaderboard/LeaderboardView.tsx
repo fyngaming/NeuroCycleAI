@@ -19,7 +19,8 @@ import {
   Calendar,
   Clock,
   RotateCcw,
-  Info
+  Info,
+  Lock
 } from 'lucide-react';
 import { collection, onSnapshot, query, getDocs, doc, setDoc, addDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
@@ -30,6 +31,7 @@ import {
   getSeasonId,
   getSeasonLabel,
   getTimeUntilWeeklyReset,
+  isWeekendClaimWindow,
   parseDateSafe
 } from '../../utils/seasonUtils';
 import type { UserData, UserBadge, LeaderboardRewardConfig } from '../../types';
@@ -372,8 +374,75 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   const isTop3 = currentUserRank !== null && currentUserRank <= 3 && (currentUserEntry?.score || 0) > 0;
   const myBadgesCount = (currentUser.badges || []).length;
 
-  // Single-Claim Enforcement per Musim Mingguan
+  // Single-Claim Enforcement per Musim Mingguan (Hanya dibuka di akhir pekan / Hari Minggu)
   const currentSeasonClaimKey = `${currentSeasonId}_${activeCategory}`;
+  const isWeeklyClaimOpen = useMemo(
+    () => timeframe !== 'weekly' || isWeekendClaimWindow(new Date(nowTick)),
+    [timeframe, nowTick]
+  );
+
+  // Tarik kembali klaim & poin musim berjalan jika terlanjur diklaim sebelum akhir pekan (Hari Minggu)
+  useEffect(() => {
+    if (!currentUser?.uid || isWeekendClaimWindow(new Date(nowTick))) return;
+
+    const claimedList = currentUser.claimedLeaderboardRewards || [];
+    const prematureKeys = claimedList.filter((k) => k.startsWith(`${currentSeasonId}_`));
+    const prematureBadges = (currentUser.badges || []).filter((b) => b.season === currentSeasonId);
+    const prematureHistory = (currentUser.claimHistory || []).filter(
+      (h) =>
+        typeof h?.title === 'string' &&
+        h.title.startsWith('Hadiah Juara #') &&
+        h.title.includes(currentSeasonLabel)
+    );
+
+    if (prematureKeys.length === 0 && prematureBadges.length === 0 && prematureHistory.length === 0) {
+      return;
+    }
+
+    const refundedPoints = prematureHistory.reduce((sum, h) => sum + (Number(h.points) || 0), 0);
+    const prematureCategories = new Set(
+      prematureBadges.map((b) => b.category).filter(Boolean)
+    );
+
+    const cleanedClaimed = claimedList.filter(
+      (k) => !k.startsWith(`${currentSeasonId}_`) && !prematureCategories.has(k as BadgeCategory)
+    );
+    const cleanedBadges = (currentUser.badges || []).filter((b) => b.season !== currentSeasonId);
+    const cleanedHistory = (currentUser.claimHistory || []).filter(
+      (h) => !prematureHistory.some((ph) => ph.id === h.id)
+    );
+    const nextPoints = Math.max(0, (currentUser.points || 0) - refundedPoints);
+
+    const rolledBackUser: UserData = {
+      ...currentUser,
+      points: nextPoints,
+      badges: cleanedBadges,
+      claimHistory: cleanedHistory,
+      claimedLeaderboardRewards: cleanedClaimed,
+    };
+
+    onUpdateUserData(rolledBackUser);
+    setDoc(
+      doc(db, 'users', currentUser.uid),
+      {
+        points: nextPoints,
+        badges: cleanedBadges,
+        claimHistory: cleanedHistory,
+        claimedLeaderboardRewards: cleanedClaimed,
+      },
+      { merge: true }
+    ).catch((err) => {
+      console.warn('Gagal menarik ulang klaim prematur leaderboard:', err);
+    });
+  }, [
+    currentUser?.uid,
+    currentUser.claimedLeaderboardRewards,
+    currentUser.badges,
+    currentUser.claimHistory,
+    currentSeasonId,
+    currentSeasonLabel,
+    nowTick,
+  ]);
 
   const isCategoryAlreadyClaimed = useMemo(() => {
     const claimedList = currentUser.claimedLeaderboardRewards || [];
@@ -390,6 +459,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   // Helper untuk membuka dialog klaim hadiah juara
   const triggerClaim = (rank: BadgeRank) => {
     if (isCategoryAlreadyClaimed) return;
+    if (timeframe === 'weekly' && !isWeeklyClaimOpen) return;
 
     const categoryRewards = rewardConfig[activeCategory] || DEFAULT_REWARDS[activeCategory];
     const points = rank === 1
@@ -407,14 +477,14 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     });
   };
 
-  // Check if current user is Top 3 and hasn't claimed reward yet
+  // Check if current user is Top 3 and hasn't claimed reward yet (hanya saat jendela klaim terbuka)
   useEffect(() => {
-    if (isTop3 && currentUserRank) {
+    if (isTop3 && currentUserRank && isWeeklyClaimOpen) {
       if (!isCategoryAlreadyClaimed) {
         triggerClaim(currentUserRank as BadgeRank);
       }
     }
-  }, [activeCategory, currentUserRank, isTop3, isCategoryAlreadyClaimed, rewardConfig, timeframe]);
+  }, [activeCategory, currentUserRank, isTop3, isCategoryAlreadyClaimed, isWeeklyClaimOpen, rewardConfig, timeframe]);
 
   // Handle Claim
   const handleRewardClaim = async (badge: UserBadge, points: number) => {
@@ -429,12 +499,20 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     }
 
     const claimKey = `${currentSeasonClaimKey}_${badge.rank}`;
-    const updatedClaimed = Array.from(new Set([
-      ...(currentUser.claimedLeaderboardRewards || []),
-      currentSeasonClaimKey,
-      claimKey,
-      badge.category
-    ]));
+    const updatedClaimed = Array.from(new Set(
+      timeframe === 'weekly'
+        ? [
+            ...(currentUser.claimedLeaderboardRewards || []),
+            currentSeasonClaimKey,
+            claimKey,
+          ]
+        : [
+            ...(currentUser.claimedLeaderboardRewards || []),
+            currentSeasonClaimKey,
+            claimKey,
+            badge.category,
+          ]
+    ));
 
     const todayDate = new Date().toLocaleDateString('id-ID', {
       day: 'numeric',
@@ -979,6 +1057,16 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       ? `Hadiah Juara #${currentUserRank} Minggu Ini Sudah Diklaim`
                       : `Hadiah Juara #${currentUserRank} Sudah Diklaim`}
                   </span>
+                </button>
+              ) : !isWeeklyClaimOpen ? (
+                <button
+                  type="button"
+                  disabled
+                  title="Klaim hadiah mingguan dibuka khusus di akhir pekan (Hari Minggu) sebelum reset agar adil bagi semua peserta"
+                  className="py-2 px-3 bg-amber-50 text-amber-800 font-bold text-[11px] rounded-xl border border-amber-200 cursor-not-allowed flex items-center gap-1.5 shadow-xs"
+                >
+                  <Lock size={13} className="text-amber-600 shrink-0" />
+                  <span>{isCompactMobile ? 'Buka Minggu' : 'Klaim Dibuka Akhir Pekan (Minggu)'}</span>
                 </button>
               ) : (
                 <button
