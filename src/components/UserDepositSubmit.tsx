@@ -125,6 +125,7 @@ const UserDepositSubmit = ({ onClose, currentUserQr, userUid, userData }: { onCl
           const newDeposit = {
             id: txId,
             date: new Date().toLocaleString('id-ID'),
+            timestamp: Date.now(),
             items: [{ category: categoryData?.name || category, weight, points: totalPoints }],
             totalPoints,
             totalWeight: weight,
@@ -185,6 +186,7 @@ const UserDepositSubmit = ({ onClose, currentUserQr, userUid, userData }: { onCl
           const newDeposit = {
             id: txId,
             date: new Date().toLocaleString('id-ID'),
+            timestamp: Date.now(),
             items: [{ category: categoryData?.name || category, weight, points: totalPoints }],
             totalPoints,
             totalWeight: weight,

@@ -89,45 +89,85 @@ export function getTimeUntilWeeklyReset(now: Date = new Date()): {
   };
 }
 
+const INDONESIAN_MONTHS: Record<string, number> = {
+  jan: 0, januari: 0,
+  feb: 1, februari: 1,
+  mar: 2, maret: 2,
+  apr: 3, april: 3,
+  mei: 4, may: 4,
+  jun: 5, juni: 5,
+  jul: 6, juli: 6,
+  agu: 7, agt: 7, agustus: 7, aug: 7,
+  sep: 8, sept: 8, september: 8,
+  okt: 9, oktober: 9, oct: 9,
+  nov: 10, nop: 10, november: 10,
+  des: 11, desember: 11, dec: 11,
+};
+
 /**
  * Parser tangguh untuk berbagai format tanggal riwayat:
- * - ISO string: "2026-11-28T04:20:00.000Z"
- * - ID format: "28/11/2026, 11.41.00" atau "28/11/2026 11:41" atau "28/11/2026"
+ * - Firestore Timestamp ({ seconds, nanoseconds } / .toDate())
+ * - ISO string: "2026-12-08T04:20:00.000Z"
+ * - ID format: "08/12/2026, 11.41.00" atau "8/12/2026 11:41:00" atau "8/12/2026" (DD/MM/YYYY)
+ * - ID nama bulan: "8 Des 2026" atau "08 Desember 2026"
  * - Timestamp angka / Date object
  */
 export function parseDateSafe(dateVal: any): Date | null {
   if (!dateVal) return null;
   if (dateVal instanceof Date) return isNaN(dateVal.getTime()) ? null : dateVal;
+  if (typeof dateVal === 'object') {
+    if (typeof dateVal.toDate === 'function') {
+      const d = dateVal.toDate();
+      return d instanceof Date && !isNaN(d.getTime()) ? d : null;
+    }
+    if (typeof dateVal.seconds === 'number') {
+      const d = new Date(dateVal.seconds * 1000);
+      return isNaN(d.getTime()) ? null : d;
+    }
+  }
   if (typeof dateVal === 'number') {
     const d = new Date(dateVal);
     return isNaN(d.getTime()) ? null : d;
   }
   if (typeof dateVal === 'string') {
-    // 1. Coba native parse (ISO / RFC)
-    const nativeParsed = Date.parse(dateVal);
-    if (!isNaN(nativeParsed)) {
-      return new Date(nativeParsed);
-    }
-
-    // 2. Format khas Indonesia: "DD/MM/YYYY, HH.MM.SS" atau "DD/MM/YYYY"
     const clean = dateVal.trim();
-    const parts = clean.split(/[,\s]+/);
-    if (parts.length > 0 && parts[0].includes('/')) {
-      const dmy = parts[0].replace(/[^\d/]/g, '').split('/').map(Number);
-      if (dmy.length === 3) {
-        const [day, month, year] = dmy;
-        let hour = 0;
-        let min = 0;
-        let sec = 0;
-        if (parts[1]) {
-          const timeParts = parts[1].split(/[:.]/).map(Number);
-          if (!isNaN(timeParts[0])) hour = timeParts[0];
-          if (!isNaN(timeParts[1])) min = timeParts[1];
-          if (!isNaN(timeParts[2])) sec = timeParts[2];
-        }
+    if (!clean) return null;
+
+    // 1. Prioritaskan format DD/MM/YYYY (mis. "8/12/2026, 12.50.00" atau "08/12/2026")
+    //    SEBELUM Date.parse(), karena Date.parse("8/12/2026") di Chrome dibaca sebagai MM/DD/YYYY (12 Agustus)!
+    const slashMatch = clean.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[,\s]+(\d{1,2})[:.](\d{1,2})(?:[:.](\d{1,2}))?)?/);
+    if (slashMatch) {
+      const day = Number(slashMatch[1]);
+      const month = Number(slashMatch[2]);
+      const year = Number(slashMatch[3]);
+      const hour = slashMatch[4] ? Number(slashMatch[4]) : 0;
+      const min = slashMatch[5] ? Number(slashMatch[5]) : 0;
+      const sec = slashMatch[6] ? Number(slashMatch[6]) : 0;
+      if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
         const d = new Date(year, month - 1, day, hour, min, sec);
         if (!isNaN(d.getTime())) return d;
       }
+    }
+
+    // 2. Format tanggal berbahasa Indonesia: "8 Des 2026" atau "08 Desember 2026, 12.30"
+    const textMonthMatch = clean.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})(?:[,\s]+(\d{1,2})[:.](\d{1,2})(?:[:.](\d{1,2}))?)?/);
+    if (textMonthMatch) {
+      const day = Number(textMonthMatch[1]);
+      const monthIdx = INDONESIAN_MONTHS[textMonthMatch[2].toLowerCase()];
+      const year = Number(textMonthMatch[3]);
+      if (monthIdx !== undefined && day >= 1 && day <= 31) {
+        const hour = textMonthMatch[4] ? Number(textMonthMatch[4]) : 0;
+        const min = textMonthMatch[5] ? Number(textMonthMatch[5]) : 0;
+        const sec = textMonthMatch[6] ? Number(textMonthMatch[6]) : 0;
+        const d = new Date(year, monthIdx, day, hour, min, sec);
+        if (!isNaN(d.getTime())) return d;
+      }
+    }
+
+    // 3. Fallback ke native parse (ISO 8601 "YYYY-MM-DD..." / RFC)
+    const nativeParsed = Date.parse(clean);
+    if (!isNaN(nativeParsed)) {
+      return new Date(nativeParsed);
     }
   }
   return null;

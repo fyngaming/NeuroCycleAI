@@ -165,22 +165,36 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
       return u.scans || u.scanHistory?.length || 0;
     };
 
-    const getCollectorUserScore = (u: any): number => {
-      const deposits = u.depositHistory || [];
-      if (timeframe === 'weekly') {
-        const weeklyDeposits = deposits.filter((d: any) => {
-          const dt = parseDateSafe(d.timestamp || d.date || d.createdAt);
-          return dt ? (dt.getTime() >= monday.getTime() && dt.getTime() <= sunday.getTime()) : false;
-        });
-        return weeklyDeposits.reduce((sum: number, d: any) => sum + (Number(d.totalWeight) || 0), 0);
+    const getDepositWeight = (d: any): number => {
+      if (d?.totalWeight !== undefined && d?.totalWeight !== null) return Number(d.totalWeight) || 0;
+      if (d?.weight !== undefined && d?.weight !== null) return Number(d.weight) || 0;
+      if (Array.isArray(d?.items)) {
+        return d.items.reduce((s: number, it: any) => s + (Number(it?.weight) || 0), 0);
       }
-      return deposits.reduce((sum: number, d: any) => sum + (Number(d.totalWeight) || 0), 0);
+      return 0;
     };
 
-    const getQuizUserStats = (userId: string, targetKey?: string) => {
+    const getCollectorUserScore = (u: any): number => {
+      const deposits = (u.depositHistory || []).filter(
+        (d: any) => String(d?.status || '').toLowerCase() !== 'rejected'
+      );
+      if (timeframe === 'weekly') {
+        const weeklyDeposits = deposits.filter((d: any) => {
+          const dt = parseDateSafe(d.timestamp || d.approvedAt || d.updatedAt || d.createdAt || d.date);
+          return dt ? (dt.getTime() >= monday.getTime() && dt.getTime() <= sunday.getTime()) : false;
+        });
+        return weeklyDeposits.reduce((sum: number, d: any) => sum + getDepositWeight(d), 0);
+      }
+      return deposits.reduce((sum: number, d: any) => sum + getDepositWeight(d), 0);
+    };
+
+    const getQuizUserStats = (userId: string, targetKey?: string, aliasUids?: Set<string>) => {
       const userProgress = quizProgressList.filter(p => {
         if (!p.userId) return false;
-        const matches = p.userId === userId || (targetKey && p.userId === targetKey);
+        const matches =
+          p.userId === userId ||
+          (targetKey && p.userId === targetKey) ||
+          (aliasUids && aliasUids.has(p.userId));
         if (!matches) return false;
         const isDone = Boolean(p.completed || p.quizScore !== undefined || p.claimed);
         if (!isDone) return false;
@@ -214,6 +228,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     // Filter dan deduplikasi pengguna unik
     const userMap = new Map<string, any>();
     const uidToDedupeKey = new Map<string, string>();
+    const aliasUidsMap = new Map<string, Set<string>>();
 
     allUsers.forEach(u => {
       const email = (u.email || '').toLowerCase().trim();
@@ -228,6 +243,8 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
       if (!dedupeKey) return;
       if (u.uid) {
         uidToDedupeKey.set(u.uid, dedupeKey);
+        if (!aliasUidsMap.has(dedupeKey)) aliasUidsMap.set(dedupeKey, new Set());
+        aliasUidsMap.get(dedupeKey)!.add(u.uid);
       }
 
       const existing = userMap.get(dedupeKey);
@@ -250,27 +267,39 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           uScore = getCollectorUserScore(u);
           existScore = getCollectorUserScore(existing);
         } else if (activeCategory === 'quiz') {
-          uScore = getQuizUserStats(u.uid, dedupeKey).totalScore;
-          existScore = getQuizUserStats(existing.uid, dedupeKey).totalScore;
+          const aliases = aliasUidsMap.get(dedupeKey);
+          uScore = getQuizUserStats(u.uid, dedupeKey, aliases).totalScore;
+          existScore = getQuizUserStats(existing.uid, dedupeKey, aliases).totalScore;
         }
+
+        const mergeUniqueById = (arrA: any[] = [], arrB: any[] = []) => {
+          const map = new Map<string, any>();
+          [...arrA, ...arrB].forEach((item: any, idx: number) => {
+            const key = item?.id ? String(item.id) : `${item?.date || ''}_${item?.timestamp || idx}`;
+            if (!map.has(key)) map.set(key, item);
+          });
+          return Array.from(map.values());
+        };
 
         if (isCurrent && !existingIsCurrent) {
           userMap.set(dedupeKey, {
             ...u,
             scans: Math.max(u.scans || 0, existing.scans || 0),
-            scanHistory: (u.scanHistory?.length || 0) >= (existing.scanHistory?.length || 0) ? u.scanHistory : existing.scanHistory,
-            depositHistory: (u.depositHistory?.length || 0) >= (existing.depositHistory?.length || 0) ? u.depositHistory : existing.depositHistory,
+            scanHistory: mergeUniqueById(u.scanHistory, existing.scanHistory),
+            depositHistory: mergeUniqueById(u.depositHistory, existing.depositHistory),
           });
         } else if (!existingIsCurrent) {
-          if (uScore >= existScore) {
-            userMap.set(dedupeKey, u);
-          }
+          const merged = uScore >= existScore ? { ...u } : { ...existing };
+          merged.scans = Math.max(u.scans || 0, existing.scans || 0);
+          merged.scanHistory = mergeUniqueById(u.scanHistory, existing.scanHistory);
+          merged.depositHistory = mergeUniqueById(u.depositHistory, existing.depositHistory);
+          userMap.set(dedupeKey, merged);
         } else if (existingIsCurrent) {
           userMap.set(dedupeKey, {
             ...existing,
             scans: Math.max(existing.scans || 0, u.scans || 0),
-            scanHistory: (existing.scanHistory?.length || 0) >= (u.scanHistory?.length || 0) ? existing.scanHistory : u.scanHistory,
-            depositHistory: (existing.depositHistory?.length || 0) >= (u.depositHistory?.length || 0) ? existing.depositHistory : u.depositHistory,
+            scanHistory: mergeUniqueById(existing.scanHistory, u.scanHistory),
+            depositHistory: mergeUniqueById(existing.depositHistory, u.depositHistory),
           });
         }
       }
@@ -314,7 +343,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     } else if (activeCategory === 'quiz') {
       entries = dedupedUsers.map(u => {
         const targetKey = uidToDedupeKey.get(u.uid) || u.uid;
-        const qStats = getQuizUserStats(u.uid, targetKey);
+        const qStats = getQuizUserStats(u.uid, targetKey, aliasUidsMap.get(targetKey));
         return {
           uid: u.uid,
           displayName: u.displayName || u.email?.split('@')[0] || 'Pemilah',

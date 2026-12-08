@@ -292,6 +292,7 @@ const PartnerDashboard = ({ uid, partnerId, onClose }: { uid?: string; partnerId
             const newDeposit = {
               id: tx.id,
               date: new Date(tx.createdAt || Date.now()).toLocaleString('id-ID'),
+              timestamp: typeof tx.createdAt === 'number' ? tx.createdAt : Date.now(),
               items: depositItems,
               totalPoints,
               totalWeight: finalWeight,
