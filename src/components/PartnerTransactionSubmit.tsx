@@ -285,32 +285,43 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
       html5QrRef.current = instance;
 
       try {
-        const cameraConfig = targetCamId ? targetCamId : { facingMode: 'environment' };
-        await instance.start(
-          cameraConfig,
-          {
-            fps: 12,
-            disableFlip: false,
-            qrbox: (viewfinderWidth, viewfinderHeight) => {
-              const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
-              const edge = Math.floor(minEdge * 0.7);
-              return { width: edge, height: edge };
-            },
-          },
-          (decodedText) => {
-            if (!isMounted) return;
-            isMounted = false;
-            try {
-              if (instance.isScanning) {
-                instance.stop().catch(() => {});
-              }
-              instance.clear();
-            } catch (_) {}
-            html5QrRef.current = null;
-            handleDecodedText(decodedText);
-          },
-          () => {}
-        );
+        const scanConfig = {
+          fps: 15,
+          disableFlip: false,
+        };
+        const onSuccess = (decodedText: string) => {
+          if (!isMounted) return;
+          isMounted = false;
+          try {
+            if (instance.isScanning) {
+              instance.stop().catch(() => {});
+            }
+            instance.clear();
+          } catch (_) {}
+          html5QrRef.current = null;
+          handleDecodedText(decodedText);
+        };
+
+        const hdCameraConfig: any = targetCamId
+          ? { deviceId: { exact: targetCamId } }
+          : { facingMode: 'environment' };
+
+        try {
+          await instance.start(
+            { ...hdCameraConfig, width: { ideal: 1280 }, height: { ideal: 720 } } as any,
+            scanConfig,
+            onSuccess,
+            () => {}
+          );
+        } catch {
+          // Fallback ke konfigurasi kamera standar jika webcam tidak mendukung constraint HD
+          await instance.start(
+            targetCamId ? targetCamId : { facingMode: 'environment' },
+            scanConfig,
+            onSuccess,
+            () => {}
+          );
+        }
 
         if (!isMounted) {
           try {
@@ -695,6 +706,11 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
 
             <div className="relative w-full rounded-2xl overflow-hidden bg-stone-950 min-h-[300px] flex items-center justify-center shadow-inner">
               <div id="reader" className="w-full text-stone-100" />
+              {!scannerStarting && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <div className="w-56 h-56 border-2 border-emerald-400/70 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.22)]" />
+                </div>
+              )}
               {scannerStarting && (
                 <div className="absolute inset-0 bg-stone-950/80 flex flex-col items-center justify-center gap-2 text-stone-200">
                   <Loader2 size={28} className="animate-spin text-emerald-400" />
