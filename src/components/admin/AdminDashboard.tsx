@@ -8,7 +8,7 @@ import {
   Copy, Trophy, Package, FileText, Camera, Image as ImageIcon,
 } from 'lucide-react';
 import {
-  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, addDoc, onSnapshot, query, where, getDocs,
+  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, addDoc, onSnapshot, query, where, getDocs, limit,
 } from 'firebase/firestore';
 import app, { db } from '../../lib/firebase';
 import { getFunctions, httpsCallable } from 'firebase/functions';
@@ -133,24 +133,42 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
   const [partnerInstFilter, setPartnerInstFilter] = useState<string>('all');
 
   useEffect(() => {
+    let cancelled = false;
+    let unsub: (() => void) | undefined;
     import('../../services/missionService').then(({ getMissions }) => {
-      const unsub = getMissions((m: any[]) => setMissions(m));
-      return unsub;
+      if (cancelled) return;
+      unsub = getMissions((m: any[]) => setMissions(m));
     });
+    return () => {
+      cancelled = true;
+      unsub?.();
+    };
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    let unsub: (() => void) | undefined;
     import('../../services/missionService').then(({ getAllMissionProgress }) => {
-      const unsub = getAllMissionProgress((p: any[]) => setAllMissionProgress(p));
-      return unsub;
+      if (cancelled) return;
+      unsub = getAllMissionProgress((p: any[]) => setAllMissionProgress(p));
     });
+    return () => {
+      cancelled = true;
+      unsub?.();
+    };
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    let unsub: (() => void) | undefined;
     import('../../services/missionService').then(({ getAllArticles }) => {
-      const unsub = getAllArticles((a: any[]) => setFirestoreArticles(a));
-      return unsub;
+      if (cancelled) return;
+      unsub = getAllArticles((a: any[]) => setFirestoreArticles(a));
     });
+    return () => {
+      cancelled = true;
+      unsub?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -255,7 +273,7 @@ export const AdminDashboard = ({ onLogout }: { onLogout: () => void }) => {
   }, []);
 
   useEffect(() => {
-    const unsub = onSnapshot(collection(db, 'errorLogs'), (snap) => {
+    const unsub = onSnapshot(query(collection(db, 'errorLogs'), limit(50)), (snap) => {
       const logs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       logs.sort((a: any, b: any) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
       setErrorLogs(logs);

@@ -16,6 +16,13 @@ export interface ErrorLogEntry {
 }
 
 const OFFLINE_STORAGE_KEY = 'neurocycle_error_logs_offline';
+const ERROR_THROTTLE_MS = 5 * 60 * 1000;
+const recentErrorTimestamps = new Map<string, number>();
+
+function isQuotaExhaustedMessage(msg?: string): boolean {
+  const s = (msg || '').toLowerCase();
+  return s.includes('resource-exhausted') || s.includes('quota exceeded');
+}
 
 function getOfflineLogs(): any[] {
   try {
@@ -99,6 +106,19 @@ export async function logError(entry: ErrorLogEntry) {
   if (entry.severity === 'CRITICAL') {
     console.warn('🚨 CRITICAL ERROR - Admin harus segera dinotifikasi!');
   }
+
+  // Jangan menulis error quota-exceeded ke Firestore (mencegah write loop saat kuota habis)
+  if (isQuotaExhaustedMessage(entry.message) || isQuotaExhaustedMessage(entry.type)) {
+    return;
+  }
+
+  // Throttle in-memory: maksimal 1 write ke Firestore per (type + context) setiap 5 menit
+  const throttleKey = `${entry.type}:${entry.context}`;
+  const lastSent = recentErrorTimestamps.get(throttleKey) || 0;
+  if (Date.now() - lastSent < ERROR_THROTTLE_MS) {
+    return;
+  }
+  recentErrorTimestamps.set(throttleKey, Date.now());
 
   try {
     const now = new Date();

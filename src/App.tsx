@@ -3538,6 +3538,42 @@ export default function App() {
         setState('welcome');
         setIsInitializing(false);
       } else {
+        // Auto-link profil lama berdasarkan email saat user login Google di project Firebase baru (UID baru)
+        if (currentUser.email) {
+          const emailSnap = await getDocs(query(collection(db, 'users'), where('email', '==', currentUser.email)));
+          const legacyDoc = emailSnap.docs.find(
+            (d) => d.id !== currentUser.uid && d.data()?.role !== 'institution_admin'
+          );
+          if (legacyDoc) {
+            const legacyData = legacyDoc.data() as UserData;
+            const migratedData: UserData = {
+              ...legacyData,
+              uid: currentUser.uid,
+              email: currentUser.email,
+              displayName: currentUser.displayName || legacyData.displayName || currentUser.email.split('@')[0] || 'User',
+              qrToken: legacyData.qrToken || Math.random().toString(36).substr(2, 9),
+              notifications: legacyData.notifications || [],
+            };
+            await setDoc(userRef, migratedData, { merge: true });
+            await deleteDoc(legacyDoc.ref).catch(() => {});
+
+            // Sinkronkan juga userUid pada issued_vouchers lama milik user ini
+            try {
+              const vSnap = await getDocs(query(collection(db, 'issued_vouchers'), where('userUid', '==', legacyDoc.id)));
+              await Promise.all(
+                vSnap.docs.map((vd) => updateDoc(vd.ref, { userUid: currentUser.uid }).catch(() => {}))
+              );
+            } catch {
+              // ignore non-critical voucher relink errors
+            }
+
+            setUserData(migratedData);
+            setState('welcome');
+            setIsInitializing(false);
+            return;
+          }
+        }
+
         const initialData: UserData = {
           ...userData,
           uid: currentUser.uid,
@@ -3906,7 +3942,15 @@ export default function App() {
 
 
   useEffect(() => {
-    syncMissionStatuses();
+    try {
+      const key = 'neurocycle_last_mission_sync';
+      const last = Number(sessionStorage.getItem(key) || '0');
+      if (Date.now() - last < 10 * 60 * 1000) return;
+      sessionStorage.setItem(key, String(Date.now()));
+    } catch {
+      // ignore storage errors
+    }
+    syncMissionStatuses().catch(() => {});
   }, []);
 
   useEffect(() => {
