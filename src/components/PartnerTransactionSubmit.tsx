@@ -254,11 +254,15 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
       if (!readerEl || !isMounted) return;
       readerEl.innerHTML = '';
 
-      // 2. Ambil daftar kamera jika belum ada
+      // 2. Ambil daftar kamera jika belum ada (saring kamera virtual seperti OBS Virtual Camera)
       let camList = cameras;
       if (camList.length === 0) {
         try {
-          camList = await Html5Qrcode.getCameras();
+          const allCams = await Html5Qrcode.getCameras();
+          const realCams = allCams.filter(
+            (c) => !/(obs\s*virtual|virtual\s*camera|obs-camera|snap\s*camera|manycam)/i.test(c.label || '')
+          );
+          camList = realCams.length > 0 ? realCams : allCams;
           if (isMounted && camList.length > 0) {
             setCameras(camList);
           }
@@ -649,8 +653,8 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
     <>
       {/* Modal Scanner QR Terpisah & Diperbesar */}
       {showScanner && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 bg-stone-900/80 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div className="bg-white rounded-[32px] p-5 sm:p-6 w-full max-w-lg shadow-2xl flex flex-col border border-stone-200 animate-in fade-in zoom-in-95 duration-150">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 bg-stone-900/80 backdrop-blur-sm z-[110] flex items-center justify-center p-3 sm:p-6">
+          <div className="bg-white rounded-[32px] p-5 sm:p-6 w-full max-w-2xl shadow-2xl flex flex-col border border-stone-200 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
@@ -691,11 +695,11 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
               </div>
             )}
 
-            <div className="relative w-full rounded-2xl overflow-hidden bg-stone-950 min-h-[300px] flex items-center justify-center shadow-inner">
+            <div className="relative w-full rounded-2xl overflow-hidden bg-stone-950 min-h-[380px] sm:min-h-[440px] flex items-center justify-center shadow-inner">
               <div id="reader" className="w-full text-stone-100" />
               {!scannerStarting && (
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                  <div className="w-56 h-56 border-2 border-emerald-400/70 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.22)]" />
+                  <div className="w-64 h-64 sm:w-72 sm:h-72 border-2 border-emerald-400/70 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.20)]" />
                 </div>
               )}
               {scannerStarting && (

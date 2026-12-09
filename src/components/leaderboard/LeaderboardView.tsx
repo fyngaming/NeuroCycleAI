@@ -374,10 +374,10 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   const isTop3 = currentUserRank !== null && currentUserRank <= 3 && (currentUserEntry?.score || 0) > 0;
   const myBadgesCount = (currentUser.badges || []).length;
 
-  // Single-Claim Enforcement per Musim Mingguan (Hanya dibuka di akhir pekan / Hari Minggu)
+  // Single-Claim Enforcement: Hadiah NeuroPoints HANYA untuk Musim Minggu Ini (7 Hari) & HANYA dibuka di akhir pekan (Minggu)
   const currentSeasonClaimKey = `${currentSeasonId}_${activeCategory}`;
   const isWeeklyClaimOpen = useMemo(
-    () => timeframe !== 'weekly' || isWeekendClaimWindow(new Date(nowTick)),
+    () => timeframe === 'weekly' && isWeekendClaimWindow(new Date(nowTick)),
     [timeframe, nowTick]
   );
 
@@ -456,10 +456,10 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     return hasClaimKey || hasActiveBadge;
   }, [currentUser.claimedLeaderboardRewards, currentUser.badges, activeCategory, timeframe, currentSeasonClaimKey]);
 
-  // Helper untuk membuka dialog klaim hadiah juara
+  // Helper untuk membuka dialog klaim hadiah juara (khusus Musim Minggu Ini di Hari Minggu)
   const triggerClaim = (rank: BadgeRank) => {
+    if (timeframe !== 'weekly' || !isWeeklyClaimOpen) return;
     if (isCategoryAlreadyClaimed) return;
-    if (timeframe === 'weekly' && !isWeeklyClaimOpen) return;
 
     const categoryRewards = rewardConfig[activeCategory] || DEFAULT_REWARDS[activeCategory];
     const points = rank === 1
@@ -477,9 +477,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     });
   };
 
-  // Check if current user is Top 3 and hasn't claimed reward yet (hanya saat jendela klaim terbuka)
+  // Check if current user is Top 3 and hasn't claimed reward yet (hanya Musim Minggu Ini di Hari Minggu)
   useEffect(() => {
-    if (isTop3 && currentUserRank && isWeeklyClaimOpen) {
+    if (timeframe === 'weekly' && isTop3 && currentUserRank && isWeeklyClaimOpen) {
       if (!isCategoryAlreadyClaimed) {
         triggerClaim(currentUserRank as BadgeRank);
       }
@@ -488,6 +488,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
   // Handle Claim
   const handleRewardClaim = async (badge: UserBadge, points: number) => {
+    if (timeframe !== 'weekly') return;
     const claimedList = currentUser.claimedLeaderboardRewards || [];
     const alreadyClaimed = timeframe === 'weekly'
       ? claimedList.some(k => k === currentSeasonClaimKey || k.startsWith(`${currentSeasonClaimKey}_`))
@@ -759,32 +760,40 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           })}
         </div>
 
-        {/* Prize Pool Info Card for Top 3 */}
+        {/* Prize Pool Info Card for Top 3 (Khusus Musim Minggu Ini 7 Hari) */}
         <div className={`bg-gradient-to-r from-amber-50 via-yellow-50/80 to-emerald-50 border-2 border-amber-200/80 rounded-3xl ${isCompactMobile ? 'p-4 flex-col items-stretch' : 'p-5 flex-row items-center'} flex justify-between gap-3 shadow-xs relative overflow-hidden`}>
           <div className="absolute top-0 right-0 w-32 h-32 bg-yellow-300/15 rounded-full blur-2xl pointer-events-none" />
 
           <div className="flex items-center gap-3 relative z-10 min-w-0">
             <div className="w-11 h-11 rounded-2xl bg-amber-400/20 text-amber-700 flex items-center justify-center shrink-0 border border-amber-300/60 shadow-inner">
-              <Gift size={22} />
+              {timeframe === 'weekly' ? <Gift size={22} /> : <Crown size={22} />}
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-[10px] text-amber-800 font-black uppercase tracking-wider flex items-center gap-1">
                 <Sparkles size={12} className="text-amber-500 animate-spin shrink-0" />
                 <span className="truncate">
-                  {timeframe === 'weekly' ? `Hadiah Musim (${currentSeasonLabel})` : 'Hadiah Juara Top 3'}
+                  {timeframe === 'weekly'
+                    ? `Hadiah Musim 7 Hari (${currentSeasonLabel}) • Klaim Hari Minggu`
+                    : 'Papan Kehormatan Sepanjang Waktu'}
                 </span>
               </p>
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-black text-stone-800 mt-1.5">
-                <span className="bg-amber-100 text-amber-900 px-2 py-0.5 rounded-lg border border-amber-300/60">
-                  🥇 {categoryPrizes.rank1.toLocaleString()} NP
-                </span>
-                <span className="bg-slate-100 text-slate-800 px-2 py-0.5 rounded-lg border border-slate-300">
-                  🥈 {categoryPrizes.rank2.toLocaleString()} NP
-                </span>
-                <span className="bg-orange-100 text-orange-900 px-2 py-0.5 rounded-lg border border-amber-300">
-                  🥉 {categoryPrizes.rank3.toLocaleString()} NP
-                </span>
-              </div>
+              {timeframe === 'weekly' ? (
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-black text-stone-800 mt-1.5">
+                  <span className="bg-amber-100 text-amber-900 px-2 py-0.5 rounded-lg border border-amber-300/60">
+                    🥇 {categoryPrizes.rank1.toLocaleString()} NP
+                  </span>
+                  <span className="bg-slate-100 text-slate-800 px-2 py-0.5 rounded-lg border border-slate-300">
+                    🥈 {categoryPrizes.rank2.toLocaleString()} NP
+                  </span>
+                  <span className="bg-orange-100 text-orange-900 px-2 py-0.5 rounded-lg border border-amber-300">
+                    🥉 {categoryPrizes.rank3.toLocaleString()} NP
+                  </span>
+                </div>
+              ) : (
+                <p className="text-[11px] font-semibold text-stone-600 mt-1 leading-snug">
+                  Akumulasi prestasi seluruh waktu. Hadiah NeuroPoints hanya tersedia di <strong>Musim Minggu Ini (7 Hari)</strong> &amp; diklaim setiap akhir pekan.
+                </p>
+              )}
             </div>
           </div>
 
@@ -821,13 +830,13 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                   <p className="text-[10px] text-slate-600 font-bold mt-0.5">
                     {top2.secondaryScore}
                   </p>
-                  {top2.isCurrentUser && (
+                  {timeframe === 'weekly' && top2.isCurrentUser && (
                     isClaimedRank2 ? (
                       <span className="mt-1 px-2.5 py-0.5 bg-stone-100 text-stone-500 font-bold text-[10px] rounded-full border border-stone-200 cursor-not-allowed inline-flex items-center gap-1 shadow-xs">
                         <CheckCircle2 size={11} className="text-emerald-500" />
                         <span>Sudah Diklaim</span>
                       </span>
-                    ) : (
+                    ) : isWeeklyClaimOpen ? (
                       <button
                         type="button"
                         onClick={() => triggerClaim(2)}
@@ -835,6 +844,11 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       >
                         Klaim Hadiah
                       </button>
+                    ) : (
+                      <span className="mt-1 px-2.5 py-0.5 bg-amber-50 text-amber-800 font-bold text-[10px] rounded-full border border-amber-200 inline-flex items-center gap-1">
+                        <Lock size={10} />
+                        <span>Buka Minggu</span>
+                      </span>
                     )
                   )}
                 </>
@@ -871,13 +885,13 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                   <p className="text-[11px] text-amber-700 font-black mt-0.5">
                     {top1.secondaryScore}
                   </p>
-                  {top1.isCurrentUser && (
+                  {timeframe === 'weekly' && top1.isCurrentUser && (
                     isClaimedRank1 ? (
                       <span className="mt-1 px-3 py-1 bg-stone-100 text-stone-500 font-bold text-[11px] rounded-full border border-stone-200 cursor-not-allowed inline-flex items-center gap-1 shadow-xs">
                         <CheckCircle2 size={12} className="text-emerald-500" />
                         <span>Sudah Diklaim</span>
                       </span>
-                    ) : (
+                    ) : isWeeklyClaimOpen ? (
                       <button
                         type="button"
                         onClick={() => triggerClaim(1)}
@@ -885,6 +899,11 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       >
                         Klaim Hadiah
                       </button>
+                    ) : (
+                      <span className="mt-1 px-3 py-1 bg-amber-50 text-amber-800 font-bold text-[11px] rounded-full border border-amber-200 inline-flex items-center gap-1">
+                        <Lock size={11} />
+                        <span>Klaim Hari Minggu</span>
+                      </span>
                     )
                   )}
                 </>
@@ -920,13 +939,13 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                   <p className="text-[10px] text-orange-700 font-bold mt-0.5">
                     {top3.secondaryScore}
                   </p>
-                  {top3.isCurrentUser && (
+                  {timeframe === 'weekly' && top3.isCurrentUser && (
                     isClaimedRank3 ? (
                       <span className="mt-1 px-2.5 py-0.5 bg-stone-100 text-stone-500 font-bold text-[10px] rounded-full border border-stone-200 cursor-not-allowed inline-flex items-center gap-1 shadow-xs">
                         <CheckCircle2 size={11} className="text-emerald-500" />
                         <span>Sudah Diklaim</span>
                       </span>
-                    ) : (
+                    ) : isWeeklyClaimOpen ? (
                       <button
                         type="button"
                         onClick={() => triggerClaim(3)}
@@ -934,6 +953,11 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       >
                         Klaim Hadiah
                       </button>
+                    ) : (
+                      <span className="mt-1 px-2.5 py-0.5 bg-amber-50 text-amber-800 font-bold text-[10px] rounded-full border border-amber-200 inline-flex items-center gap-1">
+                        <Lock size={10} />
+                        <span>Buka Minggu</span>
+                      </span>
                     )
                   )}
                 </>
@@ -1041,8 +1065,8 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {/* Tombol Klaim Hadiah Utama jika user ada di Top 3 */}
-            {isTop3 && currentUserRank ? (
+            {/* Tombol Klaim Hadiah Utama HANYA untuk Musim Minggu Ini (7 Hari) */}
+            {timeframe === 'weekly' && isTop3 && currentUserRank ? (
               isCurrentUserRewardClaimed ? (
                 <button
                   type="button"
