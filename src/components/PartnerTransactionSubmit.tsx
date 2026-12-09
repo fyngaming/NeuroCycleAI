@@ -285,43 +285,30 @@ const PartnerTransactionSubmit = ({ partnerId, partnerUid, onClose, onDone }: { 
       html5QrRef.current = instance;
 
       try {
-        const scanConfig = {
-          fps: 15,
-          disableFlip: false,
-        };
-        const onSuccess = (decodedText: string) => {
-          if (!isMounted) return;
-          isMounted = false;
-          try {
-            if (instance.isScanning) {
-              instance.stop().catch(() => {});
-            }
-            instance.clear();
-          } catch (_) {}
-          html5QrRef.current = null;
-          handleDecodedText(decodedText);
-        };
-
-        const hdCameraConfig: any = targetCamId
-          ? { deviceId: { exact: targetCamId } }
-          : { facingMode: 'environment' };
-
-        try {
-          await instance.start(
-            { ...hdCameraConfig, width: { ideal: 1280 }, height: { ideal: 720 } } as any,
-            scanConfig,
-            onSuccess,
-            () => {}
-          );
-        } catch {
-          // Fallback ke konfigurasi kamera standar jika webcam tidak mendukung constraint HD
-          await instance.start(
-            targetCamId ? targetCamId : { facingMode: 'environment' },
-            scanConfig,
-            onSuccess,
-            () => {}
-          );
-        }
+        const cameraConfig = targetCamId ? targetCamId : { facingMode: 'environment' };
+        await instance.start(
+          cameraConfig,
+          {
+            fps: 15,
+            disableFlip: false,
+            videoConstraints: targetCamId
+              ? { deviceId: { exact: targetCamId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+              : { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+          },
+          (decodedText) => {
+            if (!isMounted) return;
+            isMounted = false;
+            try {
+              if (instance.isScanning) {
+                instance.stop().catch(() => {});
+              }
+              instance.clear();
+            } catch (_) {}
+            html5QrRef.current = null;
+            handleDecodedText(decodedText);
+          },
+          () => {}
+        );
 
         if (!isMounted) {
           try {
