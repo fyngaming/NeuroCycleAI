@@ -26,7 +26,7 @@ export { genAI };
 // Fungsi untuk memverifikasi label sampah menggunakan Gemini
 export async function verifyWasteLabel(base64Image: string, detectedLabel: string): Promise<string | null> {
   try {
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+    const model = genAI.getGenerativeModel({ model: 'gemini-3.5-flash-lite' });
     const cleanBase64 = base64Image.replace(/^data:image\/\w+;base64,/, '');
     const prompt = `Apakah label "${detectedLabel}" tepat untuk gambar ini? Berikan nama kategori sampah yang paling tepat dalam Bahasa Indonesia, satu kata saja. Jika tidak cocok, beri label yang lebih sesuai.`;
     const result = await model.generateContent([
@@ -73,9 +73,9 @@ export interface WasteAnalysis {
 }
 
 const IMAGE_ANALYSIS_MODELS = [
-  "gemini-2.5-flash",
   "gemini-3.5-flash-lite",
-  "gemini-flash-latest",
+  "gemini-3-flash-preview",
+  "gemini-2.5-flash",
 ];
 
 let localVisionModelPromise: Promise<any> | null = null;
@@ -1131,9 +1131,9 @@ function heuristicWasteType(color: { r: number; g: number; b: number; brightness
   if (saturation < 0.15 && brightness > 0.7 && r > 200 && g > 190 && b > 170) return "paper";
   if (r > 180 && g > 160 && b < 140 && saturation < 0.2 && brightness > 0.5) return "paper";
   
-  // Glass: transparent/cyan/blue transparent
-  if (b > r * 1.15 && b > g && saturation > 0.1 && brightness > 0.5) return "glass";
-  if (saturation < 0.12 && brightness > 0.65 && b > r && b > g) return "glass";
+  // Clear/transparent objects in indoor lighting are much more commonly PET plastic than glass
+  if (b > r * 1.15 && b > g && saturation > 0.1 && brightness > 0.5) return "plastic";
+  if (saturation < 0.12 && brightness > 0.65 && b > r && b > g) return "plastic";
   
   // Metal: true metallic gray/silver with moderate brightness
   if (saturation < 0.06 && brightness > 0.45 && brightness < 0.75 && Math.abs(r - g) < 18 && Math.abs(g - b) < 18) return "metal";
@@ -1199,6 +1199,13 @@ async function aggregateLocalPredictions(base64Image: string, userId?: string): 
       }
     }
 
+    const hasCocoBottle = (cocoPreds || []).some(
+      (p: any) => (p.class || '').toLowerCase() === 'bottle' && (Number(p.score) || 0) >= 0.35
+    );
+    const hasPlasticSignal = (mnPreds || []).some((p: any) =>
+      /(water bottle|pop bottle|plastic|pet|hdpe)/.test((p.className || '').toLowerCase())
+    );
+
     // Mobilenet contributions - minor weight, only for waste-related predictions
     for (const p of mnPreds || []) {
       const label = (p.className || '').toLowerCase();
@@ -1219,6 +1226,15 @@ async function aggregateLocalPredictions(base64Image: string, userId?: string): 
       // Boost weight for food-related predictions
       let type = classifyWasteType(label);
       let w = (Number(p.probability) || 0) * 0.4;
+
+      // MobileNet sering salah melabeli botol plastik bening sebagai 'beer bottle' / 'wine bottle'
+      if (/(beer bottle|wine bottle)/.test(label) && (hasCocoBottle || hasPlasticSignal || (Number(p.probability) || 0) < 0.65)) {
+        type = 'plastic';
+        w = (Number(p.probability) || 0) * 0.9;
+        labelNames['plastic'] = labelNames['plastic'] || 'Botol Plastik';
+        weights[type] = (weights[type] || 0) + w;
+        continue;
+      }
       
       // If MobileNet detects food-related items, aggressively boost residue
       if (/(food|apple|orange|banana|carrot|broccoli|tomato|lettuce|vegetable|fruit|plate|dish|rice|noodle|pasta|bread|meat|chicken|fish|seafood|soup|sauce)/.test(label)) {
@@ -1466,6 +1482,7 @@ LANGKAH 5 — BUAT NAMA SPESIFIK DALAM BAHASA INDONESIA:
 
 == ATURAN PENTING ==
 - Jangan gunakan nama bahasa Inggris untuk field "name" — WAJIB dalam Bahasa Indonesia
+- BEDAKAN BOTOL PLASTIK vs BOTOL KACA DENGAN SANGAT TELITI: Botol air mineral, botol teh/kopi kemasan PET, botol soda plastik, dan jerigen tipis memiliki kilap plastik lembut, lekukan/ulir cetakan pabrik, tutup plastik berulir, atau label plastik tipis → WAJIB masuk kategori "Plastik" (contoh: "Botol Plastik Air Mineral"), JANGAN diklasifikasikan sebagai "Kaca"! Hanya pilih "Kaca" jika benar-benar botol beling/kaca tebal dengan pantulan keras atau tutup logam/mahkota.
 - Jika foto menunjukkan piring/wadah berisi SISA MAKANAN (nasi, sayur, lauk, saus, tisu bekas makan) meskipun terlihat sendok/garpu/piring di sampingnya, fokus identifikasi pada SAMPAH SISA MAKANAN tersebut (kategori "Residu" atau "Organik" jika murni sisa sayur/buah alami), JANGAN mengklasifikasikannya sebagai "Logam" hanya karena ada sendok/garpu!
 - Untuk gambar tumpukan sampah campuran: pilih kategori material yang paling DOMINAN secara visual dan uraikan semua komponen yang terlihat di "composition" (total 100%)
 - Sisa makanan matang, lauk berminyak, saus sachet kotor, tisu kotor bekas makan → SELALU "Residu" (recyclable: false), BUKAN "Organik" atau "Logam"
@@ -1507,15 +1524,15 @@ Kembalikan HANYA JSON dengan struktur berikut (tanpa teks lain):
         model: modelName,
         generationConfig: { 
           responseMimeType: "application/json",
-          maxOutputTokens: 1500,
-          temperature: 0.1
+          maxOutputTokens: 900,
+          temperature: 0.05
         } 
       });
 
-      // Timeout per model 12 detik agar Gemini punya waktu menghasilkan seluruh JSON tanpa terpotong
+      // Timeout per model 7 detik agar langsung berpindah ke model berikutnya tanpa delay lama
       const result = await Promise.race([
         model.generateContent(parts),
-        delay(12000).then(() => { throw new Error(`Model ${modelName} timeout (12s)`); })
+        delay(7000).then(() => { throw new Error(`Model ${modelName} timeout (7s)`); })
       ]);
 
       const text = result.response.text().trim();
@@ -1528,7 +1545,7 @@ Kembalikan HANYA JSON dengan struktur berikut (tanpa teks lain):
     } catch (e: any) {
       if (e?.message?.includes('BUKAN_SAMPAH')) throw e;
       errors.push(`${modelName}: ${e?.message || e}`);
-      await logError({
+      void logError({
         severity: 'WARNING',
         type: 'gemini_model_fallback',
         message: `Model ${modelName} failed: ${e?.message}`,
@@ -1574,8 +1591,8 @@ export async function analyzeWaste(base64Image: string, userId?: string): Promis
 
   if (!skipGemini) {
     try {
-      // Timeout maksimal 20 detik untuk seluruh proses cloud AI
-      const timeoutMs = 20000;
+      // Timeout maksimal 12 detik untuk seluruh proses cloud AI agar cepat merespons
+      const timeoutMs = 12000;
       const geminiResult = await Promise.race([
         analyzeWasteWithGemini(base64Image, userId),
         delay(timeoutMs).then(() => { throw new Error('Gemini timeout (20s)'); }),

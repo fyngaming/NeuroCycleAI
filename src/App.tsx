@@ -4031,8 +4031,8 @@ export default function App() {
       img.src = base64Str;
       img.onload = () => {
         const canvas = document.createElement('canvas');
-        const MAX_WIDTH = 640;
-        const MAX_HEIGHT = 640;
+        const MAX_WIDTH = 512;
+        const MAX_HEIGHT = 512;
         let width = img.width;
         let height = img.height;
 
@@ -4052,7 +4052,7 @@ export default function App() {
         canvas.height = Math.round(height);
         const ctx = canvas.getContext('2d');
         ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.80));
+        resolve(canvas.toDataURL('image/jpeg', 0.75));
       };
     });
   };
